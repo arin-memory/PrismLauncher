@@ -4,6 +4,8 @@
  *  Copyright (C) 2026 Arin Launcher Contributors
  */
 
+#include <cmath>
+
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -11,30 +13,123 @@
 
 #include "InstanceList.h"
 #include "qml/bridge/InstanceListModel.h"
+#include "qml/bridge/PlatformWindowBridge.h"
 #include "qml/bridge/ThemeBridge.h"
 #include "settings/INISettingsObject.h"
+
+namespace {
+
+double linearChannel(double c)
+{
+    return (c <= 0.03928) ? (c / 12.92) : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+double relativeLuminance(const QColor& color)
+{
+    return 0.2126 * linearChannel(color.redF()) + 0.7152 * linearChannel(color.greenF()) + 0.0722 * linearChannel(color.blueF());
+}
+
+double contrastRatio(const QColor& a, const QColor& b)
+{
+    const double l1 = relativeLuminance(a);
+    const double l2 = relativeLuminance(b);
+    const double hi = std::max(l1, l2);
+    const double lo = std::min(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+}  // namespace
 
 class QmlBridgeTest : public QObject {
     Q_OBJECT
 
    private slots:
-    void testThemeBridgeModes()
+    void testThemeBridgeModesPersistenceAndMotion()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString cfgPath = tempDir.filePath(QStringLiteral("arinlauncher.cfg"));
+
+        {
+            INISettingsObject settings(cfgPath);
+            Arin::Qml::ThemeBridge theme(&settings);
+
+            theme.setColorMode(QStringLiteral("dark"));
+            QCOMPARE(theme.colorMode(), QStringLiteral("dark"));
+            QVERIFY(theme.isDark());
+
+            theme.setColorMode(QStringLiteral("light"));
+            QCOMPARE(theme.colorMode(), QStringLiteral("light"));
+            QVERIFY(!theme.isDark());
+
+            // Invalid values are ignored safely
+            theme.setColorMode(QStringLiteral("invalid-mode"));
+            QCOMPARE(theme.colorMode(), QStringLiteral("light"));
+
+            // Motion durations drop to 0ms when reducedMotion is enabled
+            QVERIFY(theme.motionFast() > 0);
+            QVERIFY(theme.motionNormal() > 0);
+            theme.setReducedMotion(true);
+            QCOMPARE(theme.motionFast(), 0);
+            QCOMPARE(theme.motionNormal(), 0);
+            QCOMPARE(theme.motionSlow(), 0);
+        }
+
+        // Reload from disk and verify preferences persisted
+        {
+            INISettingsObject reloaded(cfgPath);
+            Arin::Qml::ThemeBridge theme(&reloaded);
+            QCOMPARE(theme.colorMode(), QStringLiteral("light"));
+            QVERIFY(!theme.isDark());
+            QVERIFY(theme.reducedMotion());
+            QCOMPARE(theme.motionFast(), 0);
+        }
+    }
+
+    void testThemeBridgeWcagAAContrast()
     {
         Arin::Qml::ThemeBridge theme;
+        for (const QString& mode : { QStringLiteral("dark"), QStringLiteral("light") }) {
+            theme.setColorMode(mode);
 
-        theme.setColorMode(QStringLiteral("dark"));
-        QCOMPARE(theme.colorMode(), QStringLiteral("dark"));
-        QVERIFY(theme.isDark());
-        QVERIFY(theme.windowBg() != theme.textPrimary());
+            // Primary & secondary text on core backgrounds must meet WCAG AA (>= 4.5:1)
+            QVERIFY2(contrastRatio(theme.textPrimary(), theme.windowBg()) >= 4.5, qPrintable(mode + " textPrimary/windowBg"));
+            QVERIFY2(contrastRatio(theme.textPrimary(), theme.surfaceBg()) >= 4.5, qPrintable(mode + " textPrimary/surfaceBg"));
+            QVERIFY2(contrastRatio(theme.textPrimary(), theme.sidebarBg()) >= 4.5, qPrintable(mode + " textPrimary/sidebarBg"));
+            QVERIFY2(contrastRatio(theme.textSecondary(), theme.surfaceBg()) >= 4.5, qPrintable(mode + " textSecondary/surfaceBg"));
+            QVERIFY2(contrastRatio(theme.textSecondary(), theme.surfaceElevated()) >= 4.5, qPrintable(mode + " textSecondary/surfaceElevated"));
+            QVERIFY2(contrastRatio(theme.textMuted(), theme.surfaceBg()) >= 4.5, qPrintable(mode + " textMuted/surfaceBg"));
 
-        theme.setColorMode(QStringLiteral("light"));
-        QCOMPARE(theme.colorMode(), QStringLiteral("light"));
-        QVERIFY(!theme.isDark());
-        QVERIFY(theme.windowBg() != theme.textPrimary());
+            // Button text on semantic fills must meet WCAG AA (>= 4.5:1)
+            QVERIFY2(contrastRatio(theme.accentText(), theme.accent()) >= 4.5, qPrintable(mode + " accentText/accent"));
+            QVERIFY2(contrastRatio(theme.accentText(), theme.danger()) >= 4.5, qPrintable(mode + " accentText/danger"));
+            QVERIFY2(contrastRatio(theme.accentText(), theme.success()) >= 4.5, qPrintable(mode + " accentText/success"));
+            QVERIFY2(contrastRatio(theme.accentText(), theme.warning()) >= 4.5, qPrintable(mode + " accentText/warning"));
 
-        // Invalid values are ignored safely
-        theme.setColorMode(QStringLiteral("invalid-mode"));
-        QCOMPARE(theme.colorMode(), QStringLiteral("light"));
+            // Tonal badge text/background pairs must meet WCAG AA (>= 4.5:1)
+            QVERIFY2(contrastRatio(theme.badgeText(), theme.badgeBg()) >= 4.5, qPrintable(mode + " badge"));
+            QVERIFY2(contrastRatio(theme.successText(), theme.successSoftBg()) >= 4.5, qPrintable(mode + " success badge"));
+            QVERIFY2(contrastRatio(theme.warningText(), theme.warningSoftBg()) >= 4.5, qPrintable(mode + " warning badge"));
+            QVERIFY2(contrastRatio(theme.dangerText(), theme.dangerSoftBg()) >= 4.5, qPrintable(mode + " danger badge"));
+        }
+    }
+
+    void testPlatformWindowBridgeDefaultsAndFallback()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        INISettingsObject settings(tempDir.filePath(QStringLiteral("arinlauncher.cfg")));
+        Arin::Qml::ThemeBridge theme(&settings);
+        Arin::Qml::PlatformWindowBridge platform(&theme, &settings);
+
+        // Always defaults to opaque mode with backdrop inactive until explicitly enabled on a supported window
+        QCOMPARE(platform.backdropMode(), QStringLiteral("none"));
+        QVERIFY(!platform.backdropActive());
+        QVERIFY(!platform.statusSummary().isEmpty());
+
+        // Unknown mode is ignored safely
+        platform.setBackdropMode(QStringLiteral("glass-ultra"));
+        QCOMPARE(platform.backdropMode(), QStringLiteral("none"));
     }
 
     void testInstanceListModelRolesAndFiltering()
@@ -91,18 +186,15 @@ class QmlBridgeTest : public QObject {
         QVERIFY(roles.values().contains("summary"));
         QVERIFY(roles.values().contains("isRunning"));
 
-        // Verify sorted alphabetical order and image:// icon URL format
         QCOMPARE(proxy.data(proxy.index(0, 0), Arin::Qml::InstanceListModel::NameRole).toString(), QStringLiteral("Alpha Modpack"));
         QVERIFY(proxy.data(proxy.index(0, 0), Arin::Qml::InstanceListModel::IconUrlRole)
                     .toString()
                     .startsWith(QStringLiteral("image://instance-icon/default?rev=")));
 
-        // Group filter
         proxy.setSelectedGroup(QStringLiteral("Vanilla"));
         QCOMPARE(proxy.count(), 1);
         QCOMPARE(proxy.data(proxy.index(0, 0), Arin::Qml::InstanceListModel::InstanceIdRole).toString(), QStringLiteral("beta-vanilla"));
 
-        // Search filter
         proxy.setSelectedGroup(QString());
         proxy.setSearchQuery(QStringLiteral("alpha"));
         QCOMPARE(proxy.count(), 1);

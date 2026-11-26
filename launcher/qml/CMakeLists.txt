@@ -4,6 +4,14 @@
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
 
+if(WIN32)
+    set(ARIN_PLATFORM_EFFECTS_SRC platform/PlatformWindowEffects_win.cpp)
+elseif(UNIX AND NOT APPLE)
+    set(ARIN_PLATFORM_EFFECTS_SRC platform/PlatformWindowEffects_linux.cpp)
+else()
+    set(ARIN_PLATFORM_EFFECTS_SRC platform/PlatformWindowEffects_noop.cpp)
+endif()
+
 qt_add_qml_module(ArinQml
     URI Arin.UI
     VERSION 1.0
@@ -17,15 +25,26 @@ qt_add_qml_module(ArinQml
         bridge/InstanceListModel.cpp
         bridge/LauncherBridge.h
         bridge/LauncherBridge.cpp
+        bridge/PlatformWindowBridge.h
+        bridge/PlatformWindowBridge.cpp
         bridge/ThemeBridge.h
         bridge/ThemeBridge.cpp
         bridge/QmlPrototypeWindow.h
         bridge/QmlPrototypeWindow.cpp
+        platform/PlatformWindowEffects.h
+        ${ARIN_PLATFORM_EFFECTS_SRC}
     QML_FILES
         components/ArinBadge.qml
         components/ArinButton.qml
         components/ArinCard.qml
+        components/ArinEmptyState.qml
+        components/ArinIconButton.qml
+        components/ArinListItem.qml
+        components/ArinProgressBar.qml
         components/ArinSearchField.qml
+        components/ArinSwitch.qml
+        components/ArinToast.qml
+        views/DesignSystemView.qml
         views/PrototypeWindow.qml
 )
 

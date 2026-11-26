@@ -9,579 +9,633 @@ import "../components"
 ApplicationWindow {
     id: root
 
-    width: 1080
-    height: 680
-    minimumWidth: 780
-    minimumHeight: 520
+    width: 1120
+    height: 700
+    minimumWidth: 800
+    minimumHeight: 540
     visible: true
-    color: themeBridge.windowBg
+    color: platformWindowBridge.backdropActive ? "transparent" : themeBridge.windowBg
     title: qsTr("%1 %2 — QML Prototype").arg(launcherBridge.displayName).arg(launcherBridge.version)
 
     property string currentSection: "instances"
+    property string toastMessage: ""
+    property string toastTone: "neutral"
+    property bool toastVisible: false
 
-    RowLayout {
-        anchors.fill: parent
-        spacing: 0
+    function showToast(message, tone) {
+        toastMessage = message
+        toastTone = tone || "neutral"
+        toastVisible = true
+        toastTimer.restart()
+    }
 
-        // Left navigation sidebar
-        Rectangle {
-            Layout.preferredWidth: 232
-            Layout.fillHeight: true
-            color: themeBridge.sidebarBg
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: themeBridge.spacingMd
-                spacing: themeBridge.spacingMd
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: themeBridge.spacingXs
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: themeBridge.spacingSm
-
-                        Text {
-                            text: launcherBridge.displayName
-                            color: themeBridge.textPrimary
-                            font.pixelSize: 16
-                            font.weight: Font.Bold
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-
-                        ArinBadge {
-                            text: qsTr("Prototype")
-                        }
-                    }
-
-                    Text {
-                        text: launcherBridge.version
-                        color: themeBridge.textSecondary
-                        font.pixelSize: 12
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: themeBridge.borderSubtle
-                }
-
-                // Primary navigation
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: themeBridge.spacingXs
-
-                    ArinButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Instances (%1)").arg(instanceModel.count)
-                        primary: root.currentSection === "instances"
-                        subtle: root.currentSection !== "instances"
-                        onClicked: root.currentSection = "instances"
-                    }
-
-                    ArinButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Status & About")
-                        primary: root.currentSection === "status"
-                        subtle: root.currentSection !== "status"
-                        onClicked: root.currentSection = "status"
-                    }
-                }
-
-                // Group filters (when on Instances view)
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    visible: root.currentSection === "instances"
-                    spacing: themeBridge.spacingXs
-
-                    Text {
-                        text: qsTr("GROUPS")
-                        color: themeBridge.textMuted
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        Layout.topMargin: themeBridge.spacingSm
-                    }
-
-                    ArinButton {
-                        Layout.fillWidth: true
-                        text: qsTr("All Instances")
-                        subtle: instanceModel.selectedGroup !== ""
-                        onClicked: instanceModel.selectedGroup = ""
-                    }
-
-                    ListView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: themeBridge.spacingXs
-                        model: instanceModel.groups
-
-                        delegate: ArinButton {
-                            required property string modelData
-                            width: ListView.view.width
-                            text: modelData
-                            subtle: instanceModel.selectedGroup !== modelData
-                            onClicked: instanceModel.selectedGroup = modelData
-                        }
-                    }
-                }
-
-                Item {
-                    Layout.fillHeight: true
-                    visible: root.currentSection !== "instances"
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: themeBridge.borderSubtle
-                }
-
-                // Theme mode selector
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: themeBridge.spacingXs
-
-                    Text {
-                        text: qsTr("Appearance")
-                        color: themeBridge.textMuted
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: themeBridge.spacingXs
-
-                        ArinButton {
-                            Layout.fillWidth: true
-                            text: qsTr("Auto")
-                            primary: themeBridge.colorMode === "system"
-                            onClicked: themeBridge.colorMode = "system"
-                        }
-                        ArinButton {
-                            Layout.fillWidth: true
-                            text: qsTr("Light")
-                            primary: themeBridge.colorMode === "light"
-                            onClicked: themeBridge.colorMode = "light"
-                        }
-                        ArinButton {
-                            Layout.fillWidth: true
-                            text: qsTr("Dark")
-                            primary: themeBridge.colorMode === "dark"
-                            onClicked: themeBridge.colorMode = "dark"
-                        }
-                    }
-                }
-
-                // Classic Widgets fallback & settings bridge
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: themeBridge.spacingXs
-
-                    ArinButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Settings...")
-                        onClicked: launcherBridge.openGlobalSettings()
-                    }
-
-                    ArinButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Open Classic UI")
-                        onClicked: launcherBridge.openLegacyMainWindow()
-                    }
-                }
+    Connections {
+        target: launcherBridge
+        function onStatusMessageChanged() {
+            if (launcherBridge.statusMessage.length > 0) {
+                root.showToast(launcherBridge.statusMessage, "accent")
             }
         }
+    }
 
-        Rectangle {
-            Layout.preferredWidth: 1
-            Layout.fillHeight: true
-            color: themeBridge.borderSubtle
-        }
+    Timer {
+        id: toastTimer
+        interval: 3500
+        onTriggered: root.toastVisible = false
+    }
 
-        // Main content area
-        StackLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            currentIndex: root.currentSection === "instances" ? 0 : 1
+    Rectangle {
+        anchors.fill: parent
+        color: platformWindowBridge.backdropActive ? themeBridge.windowBgTranslucent : themeBridge.windowBg
 
-            // Section 0: Read-only Instances view + bridge actions
-            ColumnLayout {
-                spacing: 0
+        RowLayout {
+            anchors.fill: parent
+            spacing: 0
 
-                // Top bar
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 60
-                    color: themeBridge.surfaceBg
+            // Left navigation sidebar
+            Rectangle {
+                Layout.preferredWidth: 244
+                Layout.fillHeight: true
+                color: platformWindowBridge.backdropActive ? themeBridge.sidebarBgTranslucent : themeBridge.sidebarBg
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: themeBridge.spacingLg
-                        anchors.rightMargin: themeBridge.spacingLg
-                        spacing: themeBridge.spacingMd
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: themeBridge.spacingMd
+                    spacing: themeBridge.spacingMd
 
-                        ArinSearchField {
-                            id: searchField
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: themeBridge.spacingXs
+
+                        RowLayout {
                             Layout.fillWidth: true
-                            Layout.maximumWidth: 380
-                            placeholderText: qsTr("Search instances by name, group, or version...")
-                            text: instanceModel.searchQuery
-                            onTextChanged: instanceModel.searchQuery = text
+                            spacing: themeBridge.spacingSm
+
+                            Text {
+                                text: launcherBridge.displayName
+                                color: themeBridge.textPrimary
+                                font.pixelSize: themeBridge.fontLg
+                                font.weight: Font.Bold
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+
+                            ArinBadge {
+                                text: qsTr("Prototype")
+                                tone: "accent"
+                            }
                         }
 
-                        Item { Layout.fillWidth: true }
-
-                        ArinBadge {
-                            text: launcherBridge.hasValidAccount
-                                ? qsTr("Account: %1").arg(launcherBridge.activeAccountName)
-                                : qsTr("No Active Account")
+                        Text {
+                            text: launcherBridge.version
+                            color: themeBridge.textSecondary
+                            font.pixelSize: themeBridge.fontSm
                         }
                     }
-                }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: themeBridge.borderSubtle
-                }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: themeBridge.borderSubtle
+                    }
 
-                // Instances GridView
-                Item {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    // Primary navigation
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: themeBridge.spacingXs
 
-                    GridView {
-                        id: instanceGrid
-                        anchors.fill: parent
-                        anchors.margins: themeBridge.spacingLg
-                        clip: true
-                        cellWidth: 212
-                        cellHeight: 148
-                        model: instanceModel
-                        visible: instanceModel.count > 0
+                        ArinListItem {
+                            Layout.fillWidth: true
+                            title: qsTr("Instances")
+                            badgeText: String(instanceModel.count)
+                            selected: root.currentSection === "instances"
+                            onClicked: root.currentSection = "instances"
+                        }
 
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ArinListItem {
+                            Layout.fillWidth: true
+                            title: qsTr("Design System")
+                            badgeText: qsTr("S2")
+                            selected: root.currentSection === "design"
+                            onClicked: root.currentSection = "design"
+                        }
 
-                        delegate: Item {
-                            id: delegateRoot
-                            required property string instanceId
-                            required property string name
-                            required property string group
-                            required property string iconUrl
-                            required property string summary
-                            required property bool isRunning
-                            required property bool hasCrashed
+                        ArinListItem {
+                            Layout.fillWidth: true
+                            title: qsTr("Status & About")
+                            selected: root.currentSection === "status"
+                            onClicked: root.currentSection = "status"
+                        }
+                    }
 
-                            width: instanceGrid.cellWidth - themeBridge.spacingMd
-                            height: instanceGrid.cellHeight - themeBridge.spacingMd
+                    // Group filters (when on Instances view)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: root.currentSection === "instances"
+                        spacing: themeBridge.spacingXs
 
-                            ArinCard {
-                                id: card
-                                anchors.fill: parent
-                                selected: launcherBridge.selectedInstanceId === delegateRoot.instanceId
-                                hovered: mouseArea.containsMouse
-                                focused: mouseArea.activeFocus
+                        Text {
+                            text: qsTr("GROUPS")
+                            color: themeBridge.textMuted
+                            font.pixelSize: themeBridge.fontXs
+                            font.weight: Font.DemiBold
+                            Layout.topMargin: themeBridge.spacingSm
+                        }
 
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: themeBridge.spacingMd
-                                    spacing: themeBridge.spacingSm
+                        ArinListItem {
+                            Layout.fillWidth: true
+                            title: qsTr("All Instances")
+                            selected: instanceModel.selectedGroup === ""
+                            onClicked: instanceModel.selectedGroup = ""
+                        }
 
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: themeBridge.spacingSm
+                        ListView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: themeBridge.spacingXs
+                            model: instanceModel.groups
 
-                                        Image {
-                                            Layout.preferredWidth: 44
-                                            Layout.preferredHeight: 44
-                                            source: delegateRoot.iconUrl
-                                            sourceSize.width: 44
-                                            sourceSize.height: 44
-                                            fillMode: Image.PreserveAspectFit
-                                            smooth: true
-                                            asynchronous: true
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 2
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: delegateRoot.name
-                                                color: themeBridge.textPrimary
-                                                font.pixelSize: 14
-                                                font.weight: Font.DemiBold
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: delegateRoot.summary.length > 0 ? delegateRoot.summary : qsTr("Minecraft Instance")
-                                                color: themeBridge.textSecondary
-                                                font.pixelSize: 11
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                    }
-
-                                    Item { Layout.fillHeight: true }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: themeBridge.spacingXs
-
-                                        ArinBadge {
-                                            visible: delegateRoot.group.length > 0
-                                            text: delegateRoot.group
-                                        }
-
-                                        ArinBadge {
-                                            visible: delegateRoot.isRunning
-                                            text: qsTr("Running")
-                                            backgroundColor: themeBridge.success
-                                            textColor: themeBridge.accentText
-                                        }
-
-                                        ArinBadge {
-                                            visible: delegateRoot.hasCrashed
-                                            text: qsTr("Crashed")
-                                            backgroundColor: themeBridge.danger
-                                            textColor: themeBridge.accentText
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: mouseArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.ListItem
-                                    Accessible.name: delegateRoot.name
-
-                                    onClicked: {
-                                        forceActiveFocus()
-                                        launcherBridge.selectInstance(delegateRoot.instanceId)
-                                    }
-                                    onDoubleClicked: launcherBridge.launchInstance(delegateRoot.instanceId)
-                                    Keys.onReturnPressed: launcherBridge.launchInstance(delegateRoot.instanceId)
-                                    Keys.onSpacePressed: launcherBridge.selectInstance(delegateRoot.instanceId)
-                                }
+                            delegate: ArinListItem {
+                                required property string modelData
+                                width: ListView.view.width
+                                title: modelData
+                                selected: instanceModel.selectedGroup === modelData
+                                onClicked: instanceModel.selectedGroup = modelData
                             }
                         }
                     }
 
-                    // Empty state
+                    Item {
+                        Layout.fillHeight: true
+                        visible: root.currentSection !== "instances"
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: themeBridge.borderSubtle
+                    }
+
+                    // Quick theme switcher
                     ColumnLayout {
-                        anchors.centerIn: parent
-                        visible: instanceModel.count === 0
-                        spacing: themeBridge.spacingSm
+                        Layout.fillWidth: true
+                        spacing: themeBridge.spacingXs
 
                         Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: instanceModel.searchQuery.length > 0
-                                ? qsTr("No instances match \"%1\"").arg(instanceModel.searchQuery)
-                                : qsTr("No instances found in this data directory")
-                            color: themeBridge.textPrimary
-                            font.pixelSize: 16
+                            text: qsTr("Appearance")
+                            color: themeBridge.textMuted
+                            font.pixelSize: themeBridge.fontXs
                             font.weight: Font.DemiBold
                         }
 
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: qsTr("This Stage 1 prototype reads the real InstanceList model. Use Classic UI to create or import test instances.")
-                            color: themeBridge.textSecondary
-                            font.pixelSize: 13
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: themeBridge.spacingXs
+
+                            ArinButton {
+                                Layout.fillWidth: true
+                                text: qsTr("Auto")
+                                variant: themeBridge.colorMode === "system" ? "primary" : "secondary"
+                                onClicked: themeBridge.colorMode = "system"
+                            }
+                            ArinButton {
+                                Layout.fillWidth: true
+                                text: qsTr("Light")
+                                variant: themeBridge.colorMode === "light" ? "primary" : "secondary"
+                                onClicked: themeBridge.colorMode = "light"
+                            }
+                            ArinButton {
+                                Layout.fillWidth: true
+                                text: qsTr("Dark")
+                                variant: themeBridge.colorMode === "dark" ? "primary" : "secondary"
+                                onClicked: themeBridge.colorMode = "dark"
+                            }
+                        }
+                    }
+
+                    // Classic Widgets fallback & settings bridge
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: themeBridge.spacingXs
+
+                        ArinButton {
+                            Layout.fillWidth: true
+                            text: qsTr("Settings...")
+                            onClicked: launcherBridge.openGlobalSettings()
                         }
 
                         ArinButton {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: themeBridge.spacingSm
+                            Layout.fillWidth: true
                             text: qsTr("Open Classic UI")
-                            primary: true
                             onClicked: launcherBridge.openLegacyMainWindow()
                         }
                     }
                 }
+            }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: themeBridge.borderSubtle
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                color: themeBridge.borderSubtle
+            }
+
+            // Main content area
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: {
+                    if (root.currentSection === "instances") return 0
+                    if (root.currentSection === "design") return 1
+                    return 2
                 }
 
-                // Bottom action bar for selected instance
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 64
-                    color: themeBridge.surfaceBg
+                // Section 0: Read-only Instances view + bridge actions
+                ColumnLayout {
+                    spacing: 0
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: themeBridge.spacingLg
-                        anchors.rightMargin: themeBridge.spacingLg
-                        spacing: themeBridge.spacingMd
+                    // Top bar
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 60
+                        color: platformWindowBridge.backdropActive ? themeBridge.surfaceBgTranslucent : themeBridge.surfaceBg
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: themeBridge.spacingLg
+                            anchors.rightMargin: themeBridge.spacingLg
+                            spacing: themeBridge.spacingMd
 
-                            Text {
+                            ArinSearchField {
+                                id: searchField
                                 Layout.fillWidth: true
-                                text: launcherBridge.selectedInstanceName.length > 0
-                                    ? launcherBridge.selectedInstanceName
-                                    : qsTr("Select an instance")
-                                color: themeBridge.textPrimary
-                                font.pixelSize: 14
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
+                                Layout.maximumWidth: 380
+                                placeholderText: qsTr("Search instances by name, group, or version...")
+                                text: instanceModel.searchQuery
+                                onTextChanged: instanceModel.searchQuery = text
                             }
 
-                            Text {
-                                Layout.fillWidth: true
-                                text: launcherBridge.statusMessage.length > 0
-                                    ? launcherBridge.statusMessage
-                                    : (launcherBridge.selectedInstanceSummary.length > 0
-                                        ? launcherBridge.selectedInstanceSummary
-                                        : qsTr("Read-only QML prototype — core logic & Widgets dialogs remain intact"))
-                                color: themeBridge.textSecondary
-                                font.pixelSize: 12
-                                elide: Text.ElideRight
-                            }
-                        }
+                            Item { Layout.fillWidth: true }
 
-                        ArinButton {
-                            text: qsTr("Open Folder")
-                            enabled: launcherBridge.selectedInstanceId.length > 0
-                            onClicked: launcherBridge.openInstanceFolder(launcherBridge.selectedInstanceId)
-                        }
-
-                        ArinButton {
-                            text: qsTr("Edit")
-                            enabled: launcherBridge.selectedInstanceId.length > 0
-                            onClicked: launcherBridge.editInstance(launcherBridge.selectedInstanceId)
-                        }
-
-                        ArinButton {
-                            text: launcherBridge.selectedInstanceRunning ? qsTr("Kill") : qsTr("Launch")
-                            primary: true
-                            enabled: launcherBridge.selectedInstanceId.length > 0
-                            onClicked: {
-                                if (launcherBridge.selectedInstanceRunning) {
-                                    launcherBridge.killInstance(launcherBridge.selectedInstanceId)
-                                } else {
-                                    launcherBridge.launchInstance(launcherBridge.selectedInstanceId)
-                                }
+                            ArinBadge {
+                                tone: launcherBridge.hasValidAccount ? "success" : "neutral"
+                                text: launcherBridge.hasValidAccount
+                                    ? qsTr("Account: %1").arg(launcherBridge.activeAccountName)
+                                    : qsTr("No Active Account")
                             }
                         }
                     }
-                }
-            }
 
-            // Section 1: Status & Diagnostics
-            ScrollView {
-                clip: true
-
-                ColumnLayout {
-                    width: parent.width
-                    anchors.margins: themeBridge.spacingLg
-                    spacing: themeBridge.spacingMd
-
-                    Item { height: themeBridge.spacingSm }
-
-                    ArinCard {
+                    Rectangle {
                         Layout.fillWidth: true
-                        Layout.leftMargin: themeBridge.spacingLg
-                        Layout.rightMargin: themeBridge.spacingLg
-                        implicitHeight: infoCol.implicitHeight + themeBridge.spacingLg * 2
+                        height: 1
+                        color: themeBridge.borderSubtle
+                    }
 
-                        ColumnLayout {
-                            id: infoCol
+                    // Instances GridView
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        GridView {
+                            id: instanceGrid
                             anchors.fill: parent
                             anchors.margins: themeBridge.spacingLg
-                            spacing: themeBridge.spacingSm
+                            clip: true
+                            cellWidth: 216
+                            cellHeight: 152
+                            model: instanceModel
+                            visible: instanceModel.count > 0
 
-                            RowLayout {
-                                spacing: themeBridge.spacingSm
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                            delegate: Item {
+                                id: delegateRoot
+                                required property string instanceId
+                                required property string name
+                                required property string group
+                                required property string iconUrl
+                                required property string summary
+                                required property bool isRunning
+                                required property bool hasCrashed
+
+                                width: instanceGrid.cellWidth - themeBridge.spacingMd
+                                height: instanceGrid.cellHeight - themeBridge.spacingMd
+
+                                ArinCard {
+                                    anchors.fill: parent
+                                    selected: launcherBridge.selectedInstanceId === delegateRoot.instanceId
+                                    hovered: mouseArea.containsMouse
+                                    focused: mouseArea.activeFocus
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: themeBridge.spacingMd
+                                        spacing: themeBridge.spacingSm
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: themeBridge.spacingSm
+
+                                            Image {
+                                                Layout.preferredWidth: 44
+                                                Layout.preferredHeight: 44
+                                                source: delegateRoot.iconUrl
+                                                sourceSize.width: 44
+                                                sourceSize.height: 44
+                                                fillMode: Image.PreserveAspectFit
+                                                smooth: true
+                                                asynchronous: true
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: delegateRoot.name
+                                                    color: themeBridge.textPrimary
+                                                    font.pixelSize: themeBridge.fontMd
+                                                    font.weight: Font.DemiBold
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: delegateRoot.summary.length > 0 ? delegateRoot.summary : qsTr("Minecraft Instance")
+                                                    color: themeBridge.textSecondary
+                                                    font.pixelSize: themeBridge.fontXs
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                        }
+
+                                        Item { Layout.fillHeight: true }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: themeBridge.spacingXs
+
+                                            ArinBadge {
+                                                visible: delegateRoot.group.length > 0
+                                                text: delegateRoot.group
+                                                tone: "accent"
+                                            }
+
+                                            ArinBadge {
+                                                visible: delegateRoot.isRunning
+                                                text: qsTr("Running")
+                                                tone: "success"
+                                                solid: true
+                                            }
+
+                                            ArinBadge {
+                                                visible: delegateRoot.hasCrashed
+                                                text: qsTr("Crashed")
+                                                tone: "danger"
+                                                solid: true
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: mouseArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.ListItem
+                                        Accessible.name: delegateRoot.name
+
+                                        onClicked: {
+                                            forceActiveFocus()
+                                            launcherBridge.selectInstance(delegateRoot.instanceId)
+                                        }
+                                        onDoubleClicked: launcherBridge.launchInstance(delegateRoot.instanceId)
+                                        Keys.onReturnPressed: launcherBridge.launchInstance(delegateRoot.instanceId)
+                                        Keys.onSpacePressed: launcherBridge.selectInstance(delegateRoot.instanceId)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Reusable Empty state
+                        ArinEmptyState {
+                            anchors.centerIn: parent
+                            visible: instanceModel.count === 0
+                            title: instanceModel.searchQuery.length > 0
+                                ? qsTr("No instances match \"%1\"").arg(instanceModel.searchQuery)
+                                : qsTr("No instances found in this data directory")
+                            description: qsTr("This QML prototype reads the real InstanceList model. Use Classic UI to create or import test instances.")
+                            actionText: instanceModel.searchQuery.length > 0 ? qsTr("Clear Search") : qsTr("Open Classic UI")
+                            onActionClicked: {
+                                if (instanceModel.searchQuery.length > 0) {
+                                    instanceModel.searchQuery = ""
+                                } else {
+                                    launcherBridge.openLegacyMainWindow()
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: themeBridge.borderSubtle
+                    }
+
+                    // Bottom action bar for selected instance
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 64
+                        color: platformWindowBridge.backdropActive ? themeBridge.surfaceBgTranslucent : themeBridge.surfaceBg
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: themeBridge.spacingLg
+                            anchors.rightMargin: themeBridge.spacingLg
+                            spacing: themeBridge.spacingMd
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
                                 Text {
-                                    text: qsTr("%1 %2").arg(launcherBridge.displayName).arg(launcherBridge.version)
+                                    Layout.fillWidth: true
+                                    text: launcherBridge.selectedInstanceName.length > 0
+                                        ? launcherBridge.selectedInstanceName
+                                        : qsTr("Select an instance")
                                     color: themeBridge.textPrimary
-                                    font.pixelSize: 18
-                                    font.weight: Font.Bold
+                                    font.pixelSize: themeBridge.fontMd
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
                                 }
-                                ArinBadge {
-                                    text: qsTr("Stage 1 Prototype")
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: launcherBridge.selectedInstanceSummary.length > 0
+                                        ? launcherBridge.selectedInstanceSummary
+                                        : qsTr("QML prototype — core logic & Widgets dialogs remain intact")
+                                    color: themeBridge.textSecondary
+                                    font.pixelSize: themeBridge.fontSm
+                                    elide: Text.ElideRight
                                 }
                             }
 
-                            Text {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                text: qsTr("Independent, unofficial fork of Prism Launcher. This Qt Quick / QML window is an early Stage 1 prototype validating C++/QML bridge architecture while keeping the classic Qt Widgets UI fully available.")
-                                color: themeBridge.textSecondary
-                                font.pixelSize: 13
+                            ArinButton {
+                                text: qsTr("Open Folder")
+                                enabled: launcherBridge.selectedInstanceId.length > 0
+                                onClicked: launcherBridge.openInstanceFolder(launcherBridge.selectedInstanceId)
                             }
 
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 1
-                                color: themeBridge.borderSubtle
-                                Layout.topMargin: themeBridge.spacingXs
-                                Layout.bottomMargin: themeBridge.spacingXs
+                            ArinButton {
+                                text: qsTr("Edit")
+                                enabled: launcherBridge.selectedInstanceId.length > 0
+                                onClicked: launcherBridge.editInstance(launcherBridge.selectedInstanceId)
                             }
 
-                            Text {
-                                text: qsTr("Upstream baseline: %1").arg(launcherBridge.upstreamSummary)
-                                color: themeBridge.textPrimary
-                                font.pixelSize: 13
+                            ArinButton {
+                                text: launcherBridge.selectedInstanceRunning ? qsTr("Kill") : qsTr("Launch")
+                                variant: launcherBridge.selectedInstanceRunning ? "danger" : "primary"
+                                enabled: launcherBridge.selectedInstanceId.length > 0
+                                onClicked: {
+                                    if (launcherBridge.selectedInstanceRunning) {
+                                        launcherBridge.killInstance(launcherBridge.selectedInstanceId)
+                                    } else {
+                                        launcherBridge.launchInstance(launcherBridge.selectedInstanceId)
+                                    }
+                                }
                             }
-                            Text {
-                                text: qsTr("Data directory: %1").arg(launcherBridge.dataPath)
-                                color: themeBridge.textPrimary
-                                font.pixelSize: 13
-                                wrapMode: Text.WrapAnywhere
-                                Layout.fillWidth: true
-                            }
-                            Text {
-                                text: qsTr("Auto-updater enabled: %1").arg(launcherBridge.updaterEnabled ? qsTr("Yes") : qsTr("No (disabled in dev)"))
-                                color: themeBridge.textPrimary
-                                font.pixelSize: 13
-                            }
-                            Text {
-                                text: qsTr("Capabilities — MSA: %1 | CurseForge: %2")
-                                    .arg(launcherBridge.supportsMSA ? qsTr("Configured") : qsTr("Unavailable (no default Client ID)"))
-                                    .arg(launcherBridge.supportsFlame ? qsTr("Configured") : qsTr("Unavailable (no default API Key)"))
-                                color: themeBridge.textSecondary
-                                font.pixelSize: 13
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
+                        }
+                    }
+                }
 
-                            RowLayout {
-                                Layout.topMargin: themeBridge.spacingSm
+                // Section 1: Stage 2 Design System Gallery
+                DesignSystemView {
+                    onToastRequested: function(msg, tone) {
+                        root.showToast(msg, tone)
+                    }
+                }
+
+                // Section 2: Status & Diagnostics
+                ScrollView {
+                    clip: true
+                    contentWidth: availableWidth
+
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: themeBridge.spacingMd
+
+                        Item { height: themeBridge.spacingSm }
+
+                        ArinCard {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: themeBridge.spacingLg
+                            Layout.rightMargin: themeBridge.spacingLg
+                            implicitHeight: infoCol.implicitHeight + themeBridge.spacingLg * 2
+
+                            ColumnLayout {
+                                id: infoCol
+                                anchors.fill: parent
+                                anchors.margins: themeBridge.spacingLg
                                 spacing: themeBridge.spacingSm
 
-                                ArinButton {
-                                    text: qsTr("Open About & License Dialog")
-                                    onClicked: launcherBridge.openAboutDialog()
+                                RowLayout {
+                                    spacing: themeBridge.spacingSm
+                                    Text {
+                                        text: qsTr("%1 %2").arg(launcherBridge.displayName).arg(launcherBridge.version)
+                                        color: themeBridge.textPrimary
+                                        font.pixelSize: themeBridge.fontXl
+                                        font.weight: Font.Bold
+                                    }
+                                    ArinBadge {
+                                        text: qsTr("Stage 2 Design System")
+                                        tone: "accent"
+                                    }
                                 }
-                                ArinButton {
-                                    text: qsTr("Open Classic UI")
-                                    primary: true
-                                    onClicked: launcherBridge.openLegacyMainWindow()
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: qsTr("Independent, unofficial fork of Prism Launcher. This Qt Quick / QML window validates the centralized design system and bridge architecture while keeping the classic Qt Widgets UI fully available.")
+                                    color: themeBridge.textSecondary
+                                    font.pixelSize: themeBridge.fontBase
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: themeBridge.borderSubtle
+                                    Layout.topMargin: themeBridge.spacingXs
+                                    Layout.bottomMargin: themeBridge.spacingXs
+                                }
+
+                                Text {
+                                    text: qsTr("Upstream baseline: %1").arg(launcherBridge.upstreamSummary)
+                                    color: themeBridge.textPrimary
+                                    font.pixelSize: themeBridge.fontBase
+                                }
+                                Text {
+                                    text: qsTr("Platform backend: %1").arg(platformWindowBridge.statusSummary)
+                                    color: themeBridge.textPrimary
+                                    font.pixelSize: themeBridge.fontBase
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("Data directory: %1").arg(launcherBridge.dataPath)
+                                    color: themeBridge.textPrimary
+                                    font.pixelSize: themeBridge.fontBase
+                                    wrapMode: Text.WrapAnywhere
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("Auto-updater enabled: %1").arg(launcherBridge.updaterEnabled ? qsTr("Yes") : qsTr("No (disabled in dev)"))
+                                    color: themeBridge.textPrimary
+                                    font.pixelSize: themeBridge.fontBase
+                                }
+                                Text {
+                                    text: qsTr("Capabilities — MSA: %1 | CurseForge: %2")
+                                        .arg(launcherBridge.supportsMSA ? qsTr("Configured") : qsTr("Unavailable (no default Client ID)"))
+                                        .arg(launcherBridge.supportsFlame ? qsTr("Configured") : qsTr("Unavailable (no default API Key)"))
+                                    color: themeBridge.textSecondary
+                                    font.pixelSize: themeBridge.fontBase
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+
+                                RowLayout {
+                                    Layout.topMargin: themeBridge.spacingSm
+                                    spacing: themeBridge.spacingSm
+
+                                    ArinButton {
+                                        text: qsTr("Open About & License Dialog")
+                                        onClicked: launcherBridge.openAboutDialog()
+                                    }
+                                    ArinButton {
+                                        text: qsTr("Open Classic UI")
+                                        variant: "primary"
+                                        onClicked: launcherBridge.openLegacyMainWindow()
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        // Transient Toast overlay
+        ArinToast {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: themeBridge.spacingLg
+            anchors.bottomMargin: 80
+            message: root.toastMessage
+            tone: root.toastTone
+            shown: root.toastVisible
+            onDismissed: root.toastVisible = false
         }
     }
 }
