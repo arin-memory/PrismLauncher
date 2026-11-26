@@ -1,116 +1,89 @@
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo-darkmode.svg">
-  <source media="(prefers-color-scheme: light)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo.svg">
-  <img alt="Prism Launcher" src="/program_info/org.prismlauncher.PrismLauncher.logo.svg" width="40%">
-</picture>
-</p>
+# Arin Launcher
 
-<p align="center">
-  Prism Launcher is a custom launcher for Minecraft that allows you to easily manage multiple installations of Minecraft at once.<br />
-  <br />This is a <b>fork</b> of the MultiMC Launcher and is <b>not</b> endorsed by it.
-</p>
+一个基于 [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) 的独立、非官方 Minecraft 启动器衍生项目，由 [arin-memory](https://github.com/arin-memory) 维护。
 
-## Installation
+Arin Launcher 希望在尽可能保留 Prism Launcher 核心功能、轻量化特性与多实例管理能力的基础上，重新设计用户界面和交互体验，使启动器更加现代、直观、统一且易于使用。
 
-- All downloads and instructions for Prism Launcher can be found on our [Website](https://prismlauncher.org/download).
-- Last build status can be found in the [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) tab (this also includes the pull requests status).
+> **开发状态：早期开发阶段。** 项目已确定采用 Qt 6 / Qt Quick / QML 重构界面，Logo 与具体视觉方案尚待确定。下文所列内容为开发目标，并不代表已经实现或通过测试。本项目暂不承诺稳定性与完整的平台支持。
 
-<p align="center">
-<a href="https://repology.org/project/prismlauncher/versions">
-    <img src="https://repology.org/badge/vertical-allrepos/prismlauncher.svg?columns=3" alt="Packaging status">
-</a>
-</p>
+## 设计目标
 
-### Development Builds
+- **现代化界面**：重新设计主界面、导航、实例列表、详情页及通用组件。
+- **统一视觉体验**：建立一致的配色、字体、图标、间距与控件规范，探索深浅色主题、动画及半透明效果。
+- **功能优先**：尽可能复用上游已有的实例管理、游戏启动、账号认证、模组管理、Java 管理与下载机制，不以删减功能换取视觉效果。
+- **轻量与性能**：控制资源占用，避免为简单视觉效果引入不必要的复杂依赖。
+- **跨平台兼容**：以 Windows 11 为主要开发环境，Fedora KDE（Wayland）为共同目标平台，并尽可能保留上游的其他平台兼容性。
+- **可持续维护**：减少不必要的核心代码改动，便于追踪和合并上游修复。
 
-Please understand that these builds are not intended for most users. There may be bugs, and other instabilities. You have been warned.
+## 技术架构
 
-There are development builds available through:
+- **界面层**：Qt 6、Qt Quick、QML、Qt Quick Controls；采用可复用组件和集中式设计变量。
+- **适配层**：通过 QObject 属性、信号槽、QAbstractItemModel 等方式向 QML 提供现有 C++ 功能；避免在 QML 中重复实现认证、网络、下载及实例管理。
+- **核心层**：尽可能保留 Prism Launcher 原有 C++ 核心及数据格式。
+- **构建层**：沿用 CMake，逐步引入 QML 模块；在迁移阶段允许 Qt Widgets 与 Qt Quick 共存。
+- **平台层**：Windows 和 Linux 专属能力独立封装；窗口材质、模糊效果均提供通用回退方案。
 
-- [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) (includes builds from pull requests opened by contributors)
-- [nightly.link](https://prismlauncher.org/nightly) (this will always point only to the latest version of develop)
+以上为计划架构，并非已经完成的实现。
 
-These have debug information in the binaries, so their file sizes are relatively larger.
+## 开发路线
 
-Prebuilt Development builds are provided for **Linux**, **Windows** and **macOS**.
+- [ ] 梳理上游架构，建立可复现的构建与测试环境。
+- [x] 确定项目名称 Arin Launcher，以及 Qt Quick / QML 技术路线。
+- [ ] 确定独立 Logo、视觉设计与应用标识。
+- [ ] 建立 C++ / QML 适配层和混合界面原型。
+- [ ] 建立统一的主题系统与通用组件。
+- [ ] 重构主界面、实例列表及主要交互流程。
+- [ ] 逐步改造设置、模组管理及其他子页面。
+- [ ] 完成功能回归、跨平台及数据隔离测试。
+- [ ] 核查许可证、第三方服务配置及发布流程，准备首个独立版本。
 
-On Linux, we also offer our own [Flatpak nightly repository](https://github.com/PrismLauncher/flatpak). Most software centers are able to install it by opening [this link](https://flatpak.prismlauncher.org/prismlauncher-nightly.flatpakref).
+## 构建与下载
 
-## Community & Support
+目前请勿将此项目作为日常使用的稳定版启动器。若需要自行研究或构建，可先参考 [Prism Launcher 上游构建指南](https://prismlauncher.org/wiki/development/build-instructions/)，并以本仓库实际代码及后续构建文档为准。
 
-Feel free to create a GitHub issue if you find a bug or want to suggest a new feature. We have multiple community spaces where other community members can help you:
+本项目的独立构建、认证服务配置、下载渠道与发布流程尚待完善。上游下载地址提供的是官方 Prism Launcher，而非本项目的修改版。
 
-- **Our Discord server:**
+测试时建议使用独立的数据目录，不要直接操作日常使用的 Minecraft 实例与账号数据。
 
-[![Prism Launcher Discord server](https://discordapp.com/api/guilds/1031648380885147709/widget.png?style=banner3)](https://prismlauncher.org/discord)
+### 双平台开发
 
-- **Our Matrix space:**
+Windows 11 是当前主要开发环境，计划使用与上游构建配置匹配的 MSVC、Qt 6 和 CMake 工具链；Fedora KDE 使用对应的 Linux 编译器、Qt 开发包及 CMake。实际版本以所基于的上游提交、依赖和验证结果为准。
 
-[![Prism Launcher Space](https://img.shields.io/matrix/prismlauncher:matrix.org?style=for-the-badge&label=Matrix%20Space&logo=matrix&color=purple)](https://prismlauncher.org/matrix)
+两端通过 Git 同步源代码，各自建立构建目录、依赖环境和测试数据目录。不跨系统同步 CMake 缓存、编译产物、账号凭据或个人 IDE 配置。Windows 安装包与 Linux 软件包分别构建和测试。跨平台兼容是开发目标，目前尚未验证。
 
-- **Our Subreddit:**
+### 第三方服务与独立发行
 
-[![r/PrismLauncher](https://img.shields.io/reddit/subreddit-subscribers/prismlauncher?style=for-the-badge&logo=reddit)](https://prismlauncher.org/reddit)
+Arin Launcher 计划使用独立的应用名称、应用 ID、可执行文件及默认数据目录。开发阶段禁用上游自动更新；正式发行前核实自己的更新渠道、包标识和应用身份。
 
-## Translations
+微软正版认证与 CurseForge 功能依赖第三方服务授权。独立修改版不使用上游默认应用凭据：在未取得适用授权前，应将相关默认配置置空或禁用对应功能，保留合法认证流程与用户自定义 API 配置。独立微软应用注册并不保证取得 Minecraft 服务访问权限；相关功能的可用性尚待确认。不得绕过正版验证或第三方访问限制。
 
-The translation effort for Prism Launcher is hosted on [Weblate](https://hosted.weblate.org/projects/prismlauncher/launcher/) and information about translating Prism Launcher is available at <https://github.com/PrismLauncher/Translations>.
+## 开发与问题反馈
 
-## Building
+本项目采用 AI 辅助开发方式。项目维护者负责设计决策、代码审查、测试与发布，并对本项目的修改负责。AI 生成的代码不代表经过验证或获得上游认可。
 
-If you want to build Prism Launcher yourself, check the [build instructions](https://prismlauncher.org/wiki/development/build-instructions).
+如发现本衍生版本特有的问题，请优先通过本仓库的 Issues（如已启用）反馈，并提供版本、操作系统及脱敏后的复现信息。请勿将本项目的修改、故障或 AI 生成的贡献提交给 Prism Launcher 上游；与上游无关的问题由本项目自行处理。
 
-## Sponsors & Partners
+仓库根目录的 [AGENTS.md](AGENTS.md) 记录了本项目的 AI 协作及开发约束。
 
-We thank all the wonderful backers over at Open Collective! Support Prism Launcher by [becoming a backer](https://opencollective.com/prismlauncher).
+## 上游与致谢
 
-[![OpenCollective Backers](https://opencollective.com/prismlauncher/backers.svg?width=890&limit=1000)](https://opencollective.com/prismlauncher#backers)
+本项目建立在 Prism Launcher 及其历代上游项目的开源成果之上，并非从零开发的启动器。感谢所有原项目维护者、贡献者、翻译者与社区成员。
 
-Thanks to JetBrains for providing us a few licenses for all their products, as part of their [Open Source program](https://www.jetbrains.com/opensource/).
+- [Prism Launcher 源代码](https://github.com/PrismLauncher/PrismLauncher)
+- [Prism Launcher 官方网站](https://prismlauncher.org/)
+- [上游 Fork 与重新分发政策](https://github.com/PrismLauncher/PrismLauncher#forkingredistributingcustom-builds-policy)
+- [MultiMC](https://github.com/MultiMC/Launcher) 与 [PolyMC](https://github.com/PolyMC/PolyMC)
 
-<a href="https://jb.gg/OpenSource">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://www.jetbrains.com/company/brand/img/logo_jb_dos_4.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg">
-  <img alt="JetBrains logo" src="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg" width="40%">
-</picture>
-</a>
+原项目及其贡献者对各自作品享有的版权不因本项目的修改而改变。原有版权声明、许可文件及 Git 贡献历史应予保留。欢迎通过官方渠道支持上游项目。
 
-Thanks to Weblate for hosting our translation efforts.
+## 开源许可证
 
-<a href="https://hosted.weblate.org/engage/prismlauncher/">
-<img src="https://hosted.weblate.org/widgets/prismlauncher/-/open-graph.png" alt="Translation status" width="300" />
-</a>
+本项目的启动器代码遵循 [GPL-3.0-only](LICENSE)，详见仓库中的 [LICENSE](LICENSE) 和 [COPYING.md](COPYING.md)。保留的 Prism Launcher Logo 及相关资源遵循 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)；第三方组件与资源适用其各自的许可证。
 
-Thanks to Netlify for providing us their excellent web services, as part of their [Open Source program](https://www.netlify.com/open-source/).
+如发布修改后的二进制版本，本项目将按照适用许可证提供对应源代码、必要构建材料、版权与修改声明等。新增资源需核查授权，第三方服务的 API 配置与使用条款需独立核查。
 
-<a href="https://www.netlify.com"> <img src="https://www.netlify.com/v3/img/components/netlify-color-accent.svg" alt="Deploys by Netlify" /> </a>
+## 非官方声明
 
-Thanks to the awesome people over at [MacStadium](https://www.macstadium.com/), for providing M1-Macs for development purposes!
+Arin Launcher 是 Prism Launcher 的独立衍生项目，并非 Prism Launcher、MultiMC、PolyMC、Mojang Studios 或 Microsoft 的官方产品，也未获得其官方背书。本项目不代表上述项目或组织，也不由其维护。
 
-<a href="https://www.macstadium.com"><img src="https://uploads-ssl.webflow.com/5ac3c046c82724970fc60918/5c019d917bba312af7553b49_MacStadium-developerlogo.png" alt="Powered by MacStadium" width="300"></a>
-
-## Forking/Redistributing/Custom builds policy
-
-You are free to fork, redistribute and provide custom builds as long as you follow the terms of the [license](LICENSE) (this is a legal responsibility), and if you made code changes rather than just packaging a custom build, please do the following as a basic courtesy:
-
-- Make it clear that your fork is not Prism Launcher and is not endorsed by or affiliated with the Prism Launcher project (<https://prismlauncher.org>).
-- Go through [CMakeLists.txt](CMakeLists.txt) and change Prism Launcher's API keys to your own or set them to empty strings (`""`) to disable them (this way the program will still compile but the functionality requiring those keys will be disabled).
-
-If you have any questions or want any clarification on the above conditions please make an issue and ask us.
-
-If you are just building Prism Launcher for your distribution, please make sure to set the `Launcher_BUILD_PLATFORM` to a slug representing your distribution. Examples are `archlinux`, `fedora` and `nixpkgs`.
-
-Note that if you build this software without removing the provided API keys in [CMakeLists.txt](CMakeLists.txt) you are accepting the following terms and conditions:
-
-- [Microsoft Identity Platform Terms of Use](https://docs.microsoft.com/en-us/legal/microsoft-identity-platform/terms-of-use)
-- [CurseForge 3rd Party API Terms and Conditions](https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions)
-
-If you do not agree with these terms and conditions, then remove the associated API keys from the [CMakeLists.txt](CMakeLists.txt) file by setting them to an empty string (`""`).
-
-## License [![https://github.com/PrismLauncher/PrismLauncher/blob/develop/LICENSE](https://img.shields.io/github/license/PrismLauncher/PrismLauncher?label=License&logo=gnu&color=C4282D)](LICENSE)
-
-All launcher code is available under the GPL-3.0-only license.
-
-The logo and related assets are under the CC BY-SA 4.0 license.
+Minecraft 及相关名称和商标归其各自权利人所有。
