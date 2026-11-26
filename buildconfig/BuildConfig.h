@@ -4,6 +4,7 @@
  *  Copyright (c) 2022 Jamie Mansfield <jmansfield@cadixdev.org>
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
  *  Copyright (C) 2023 TheKodeToad <TheKodeToad@proton.me>
+ *  Modified 2026-11-26 by Arin Launcher Contributors (SemVer prerelease and upstream baseline metadata)
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -62,6 +63,13 @@ class Config {
     int VERSION_MINOR;
     /// The patch version number.
     int VERSION_PATCH;
+    /// Optional SemVer prerelease suffix (e.g., "dev", "alpha", "beta"; empty for stable releases).
+    QString VERSION_PRERELEASE;
+
+    /// Upstream project metadata retained for attribution and traceability.
+    QString UPSTREAM_NAME;
+    QString UPSTREAM_VERSION;
+    QString UPSTREAM_GIT_COMMIT;
 
     /**
      * The version channel
