@@ -2,6 +2,7 @@
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 dada513 <dada513@protonmail.com>
+ *  Modified 2026-11-26 by Arin Launcher Contributors (Qt 6.8 Windows compatibility fix)
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -108,7 +109,8 @@ Result<winrt::com_ptr<IShellLink>> createShellLink(const QString& path,
         winrt::check_hresult(shellLink->SetIconLocation(iconPath.toStdWString().c_str(), 0));
     } catch (const winrt::hresult_error& e) {
         const auto message = e.message();
-        return std::unexpected("Error creating shell link: " + message);
+        return std::unexpected(QStringLiteral("Error creating shell link: ") +
+                               QString::fromWCharArray(message.c_str(), static_cast<qsizetype>(message.size())));
     }
 
     return shellLink;
