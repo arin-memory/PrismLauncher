@@ -293,6 +293,13 @@ std::tuple<QDateTime, QString, QString, QString, QString> readLockFile(const QSt
 }
 }  // namespace
 
+Application::QmlPreviewFactory Application::s_qmlPreviewFactory;
+
+void Application::setQmlPreviewFactory(QmlPreviewFactory factory)
+{
+    s_qmlPreviewFactory = std::move(factory);
+}
+
 Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 {
     if (console::isConsole()) {
@@ -324,7 +331,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
           { "alive", "Write a small '" + g_liveCheckFile + "' file after the launcher starts" },
           { "show-window", "Show the main launcher window (useful in combination with --launch)" },
           { { "I", "import" }, "Import instance or resource from specified local path or URL", "url" },
-          { "show", "Opens the window for the specified instance (by instance ID)", "show" } });
+          { "show", "Opens the window for the specified instance (by instance ID)", "show" },
+          { "qml-preview", "Launch the experimental Qt Quick / QML prototype window" } });
     // Has to be positional for some OS to handle that properly
     parser.addPositionalArgument("URL", "Import the resource(s) at the given URL(s) (same as -I / --import)", "[URL...]");
 
@@ -345,6 +353,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     m_instanceIdToShowWindowOf = parser.value("show");
     m_showMainWindow = parser.isSet("show-window");
+    m_qmlPreview = parser.isSet("qml-preview");
 
     for (const auto& url : parser.values("import")) {
         m_urlsToImport.append(normalizeImportUrl(url));
@@ -1402,7 +1411,9 @@ void Application::performMainStartupAction()
             return;
         }
     }
-    if (!m_mainWindow) {
+    if (m_qmlPreview && showQmlPrototypeWindow()) {
+        qDebug() << "<> Experimental QML prototype window shown.";
+    } else if (!m_mainWindow) {
         // normal main window
         showMainWindow(false);
         qDebug() << "<> Main window shown.";
@@ -1684,6 +1695,29 @@ void Application::ShowGlobalSettings(class QWidget* parent, QString openPage)
         connect(&dlg, &PageDialog::applied, this, &Application::globalSettingsApplied);
         dlg.exec();
     }
+}
+
+bool Application::showQmlPrototypeWindow()
+{
+    if (m_qmlPrototypeWindow != nullptr) {
+        QMetaObject::invokeMethod(m_qmlPrototypeWindow, "raiseAndActivate");
+        return true;
+    }
+    if (!s_qmlPreviewFactory) {
+        qWarning() << "QML prototype factory is not registered; falling back to classic MainWindow.";
+        return false;
+    }
+    m_qmlPrototypeWindow = s_qmlPreviewFactory(this);
+    if (m_qmlPrototypeWindow == nullptr) {
+        qWarning() << "Failed to create QML prototype window; falling back to classic MainWindow.";
+        return false;
+    }
+    m_openWindows++;
+    connect(m_qmlPrototypeWindow, &QObject::destroyed, this, [this]() {
+        m_qmlPrototypeWindow = nullptr;
+        on_windowClose();
+    });
+    return true;
 }
 
 MainWindow* Application::showMainWindow(bool minimized)

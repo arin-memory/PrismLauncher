@@ -37,6 +37,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 
 #include <QApplication>
@@ -187,6 +188,10 @@ class Application : public QApplication {
     MainWindow* showMainWindow(bool minimized = false);
     ViewLogWindow* showLogWindow();
 
+    using QmlPreviewFactory = std::function<QObject*(Application*)>;
+    static void setQmlPreviewFactory(QmlPreviewFactory factory);
+    bool showQmlPrototypeWindow();
+
     void updateIsRunning(bool running);
     bool updatesAreAllowed() const;
 
@@ -278,6 +283,10 @@ class Application : public QApplication {
     // main window, if any
     MainWindow* m_mainWindow = nullptr;
 
+    // experimental QML prototype window owner, if any
+    QObject* m_qmlPrototypeWindow = nullptr;
+    static QmlPreviewFactory s_qmlPreviewFactory;
+
     // log window, if any
     ViewLogWindow* m_viewLogWindow = nullptr;
 
@@ -298,6 +307,7 @@ class Application : public QApplication {
     QList<QUrl> m_urlsToImport;
     QString m_instanceIdToShowWindowOf;
     bool m_showMainWindow = false;
+    bool m_qmlPreview = false;
     std::unique_ptr<QFile> logFile;
     std::unique_ptr<LogModel> logModel;
 

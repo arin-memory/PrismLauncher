@@ -3,6 +3,7 @@
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
  *  Copyright (C) 2023 TheKodeToad <TheKodeToad@proton.me>
+ *  Modified 2026-11-26 by Arin Launcher Contributors (guard APPLICATION_DYN for unit testability)
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -619,6 +620,9 @@ InstanceList::InstListError InstanceList::loadList()
 
 void InstanceList::migrateTotalPlayTime()
 {
+    if (APPLICATION_DYN == nullptr || APPLICATION_DYN->playtimeSettings() == nullptr) {
+        return;
+    }
     if (APPLICATION->playtimeSettings()->get("TotalPlayTimeMigrated").toBool()) {
         return;
     }

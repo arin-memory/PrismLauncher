@@ -38,6 +38,7 @@
 #include <iostream>
 
 #include "Application.h"
+#include "qml/bridge/QmlPrototypeWindow.h"
 
 #if defined Q_OS_WIN32
 #include "console/WindowsConsole.h"
@@ -51,6 +52,8 @@ int main(int argc, char* argv[])
 #endif
 
     QPixmapCache::setCacheLimit(1024 * 20);
+
+    Application::setQmlPreviewFactory([](Application* application) -> QObject* { return Arin::Qml::createPrototypeWindow(application); });
 
     // initialize Qt
     Application app(argc, argv);
