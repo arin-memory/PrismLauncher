@@ -2,6 +2,7 @@
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *  Modified 2026-11-26 by Arin Launcher Contributors (skip network fetch when NEWS_RSS_URL is empty)
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -46,6 +47,10 @@ NewsChecker::NewsChecker(QNetworkAccessManager* network, QString feedUrl) : m_fe
 
 void NewsChecker::reloadNews()
 {
+    if (m_feedUrl.isEmpty()) {
+        return;
+    }
+
     // Start a netjob to download the RSS feed and call rssDownloadFinished() when it's done.
     if (isLoadingNews()) {
         qDebug() << "Ignored request to reload news. Currently reloading already.";

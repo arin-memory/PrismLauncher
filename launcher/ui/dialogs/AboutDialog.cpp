@@ -2,6 +2,7 @@
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *  Modified 2026-11-26 by Arin Launcher Contributors (unofficial fork attribution and upstream baseline traceability)
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -54,7 +55,8 @@ QString getCreditsHtml()
     QString fileContent = QString::fromUtf8(dataFile.readAll());
     dataFile.close();
 
-    return fileContent.arg(QObject::tr("%1 Developers").arg(BuildConfig.LAUNCHER_DISPLAYNAME), QObject::tr("MultiMC Developers"),
+    return fileContent.arg(QObject::tr("%1 Maintainers").arg(BuildConfig.LAUNCHER_DISPLAYNAME),
+                           QObject::tr("%1 Developers").arg(BuildConfig.UPSTREAM_NAME), QObject::tr("MultiMC Developers"),
                            QObject::tr("With special thanks to"));
 }
 
@@ -91,6 +93,9 @@ AboutDialog::AboutDialog(QWidget* parent) : QDialog(parent), ui(new Ui::AboutDia
 
     ui->icon->setPixmap(APPLICATION->logo().pixmap(64));
     ui->title->setText(launcherName);
+    ui->aboutLabel->setText(
+        tr("%1 is an independent, unofficial fork of %2 for managing multiple Minecraft instances.")
+            .arg(launcherName, BuildConfig.UPSTREAM_NAME));
 
     ui->versionLabel->setText(BuildConfig.printableVersionString());
 
@@ -113,6 +118,16 @@ AboutDialog::AboutDialog(QWidget* parent) : QDialog(parent), ui(new Ui::AboutDia
         ui->channelLabel->setText(tr("Channel") + ": " + BuildConfig.VERSION_CHANNEL);
     else
         ui->channelLabel->setVisible(false);
+
+    if (!BuildConfig.UPSTREAM_NAME.isEmpty() && !BuildConfig.UPSTREAM_VERSION.isEmpty()) {
+        auto* upstreamLabel = new QLabel(ui->aboutTab);
+        upstreamLabel->setCursor(Qt::IBeamCursor);
+        upstreamLabel->setAlignment(Qt::AlignCenter);
+        upstreamLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        const QString upstreamCommitShort = BuildConfig.UPSTREAM_GIT_COMMIT.left(8);
+        upstreamLabel->setText(tr("Upstream: %1 %2 (%3)").arg(BuildConfig.UPSTREAM_NAME, BuildConfig.UPSTREAM_VERSION, upstreamCommitShort));
+        ui->verticalLayout_5->insertWidget(ui->verticalLayout_5->indexOf(ui->channelLabel) + 1, upstreamLabel, 0, Qt::AlignHCenter);
+    }
 
     QString urlText("<html><head/><body><p><a href=\"%1\">%1</a></p></body></html>");
     ui->urlLabel->setText(urlText.arg(BuildConfig.LAUNCHER_GIT));

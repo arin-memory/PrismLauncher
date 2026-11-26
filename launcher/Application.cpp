@@ -9,6 +9,7 @@
  *  Copyright (C) 2022 Tayou <git@tayou.org>
  *  Copyright (C) 2023 TheKodeToad <TheKodeToad@proton.me>
  *  Copyright (C) 2023 Rachel Powers <508861+Ryex@users.noreply.github.com>
+ *  Modified 2026-11-26 by Arin Launcher Contributors (data isolation, env var consistency, upstream version logging, updater naming)
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -390,7 +391,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // on command line
         adjustedBy = "Command line";
         dataPath = QDir(dirParam).absolutePath();
-    } else if (dataDirEnv = QProcessEnvironment::systemEnvironment().value(QString("%1_DATA_DIR").arg(BuildConfig.LAUNCHER_NAME.toUpper()));
+    } else if (dataDirEnv = QProcessEnvironment::systemEnvironment().value(QString("%1_DATA_DIR").arg(BuildConfig.LAUNCHER_ENVNAME));
                !dataDirEnv.isEmpty()) {
         adjustedBy = "System environment";
         dataPath = QDir(dataDirEnv).absolutePath();
@@ -582,20 +583,16 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         qInfo() << "<> Log initialized.";
     }
 
-    {
-        auto migrated = handleDataMigration(
-            dataPath, FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "../../PolyMC"), "PolyMC",
-            "polymc.cfg");
-        if (!migrated) {
-            handleDataMigration(dataPath,
-                                FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "../../multimc"),
-                                "MultiMC", "multimc.cfg");
-        }
-    }
+    // Arin Launcher enforces strict data isolation and does not auto-migrate
+    // data or account credentials from other launchers on startup.
 
     {
         qInfo() << qPrintable(BuildConfig.LAUNCHER_DISPLAYNAME + ", " + QString(BuildConfig.LAUNCHER_COPYRIGHT).replace("\n", ", "));
         qInfo() << "Version                    :" << BuildConfig.printableVersionString();
+        if (!BuildConfig.UPSTREAM_NAME.isEmpty()) {
+            qInfo() << "Upstream baseline          :"
+                    << QString("%1 %2 (%3)").arg(BuildConfig.UPSTREAM_NAME, BuildConfig.UPSTREAM_VERSION, BuildConfig.UPSTREAM_GIT_COMMIT.left(8));
+        }
         qInfo() << "Platform                   :" << BuildConfig.BUILD_PLATFORM;
         qInfo() << "Git commit                 :" << BuildConfig.GIT_COMMIT;
         qInfo() << "Git refspec                :" << BuildConfig.GIT_REFSPEC;
@@ -640,8 +637,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // Initialize application settings
     {
-        // Provide a fallback for migration from PolyMC
-        m_settings.reset(new INISettingsObject({ BuildConfig.LAUNCHER_CONFIGFILE, "polymc.cfg", "multimc.cfg" }, this));
+        m_settings.reset(new INISettingsObject({ BuildConfig.LAUNCHER_CONFIGFILE }, this));
 
         // Theming
         m_settings->registerSetting("IconTheme", QString());
@@ -1079,9 +1075,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // check update locks
     {
-        auto updateLogPath = FS::PathCombine(m_dataPath, "logs", "prism_launcher_update.log");
+        const auto updatePrefix = BuildConfig.LAUNCHER_APP_BINARY_NAME;
+        auto updateLogPath = FS::PathCombine(m_dataPath, "logs", updatePrefix + "_update.log");
 
-        auto updateLock = QFileInfo(FS::PathCombine(m_dataPath, ".prism_launcher_update.lock"));
+        auto updateLock = QFileInfo(FS::PathCombine(m_dataPath, "." + updatePrefix + "_update.lock"));
         if (updateLock.exists()) {
             auto [timestamp, from, to, target, lockDataPath] = readLockFile(updateLock.absoluteFilePath());
             auto infoMsg = tr("This installation has a update lock file present at: %1\n"
@@ -1093,14 +1090,14 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                               "\n"
                               "This likely means that a update attempt failed. Please ensure your installation is in working order before "
                               "proceeding.\n"
-                              "Check the Prism Launcher updater log at: \n"
-                              "%7\n"
+                              "Check the %7 updater log at: \n"
+                              "%8\n"
                               "for details on the last update attempt.\n"
                               "\n"
                               "To delete this lock and proceed select \"Ignore\" below.")
                                .arg(updateLock.absoluteFilePath())
                                .arg(timestamp.toString(Qt::ISODate), from, to, target, lockDataPath)
-                               .arg(updateLogPath);
+                               .arg(BuildConfig.LAUNCHER_DISPLAYNAME, updateLogPath);
             auto msgBox = QMessageBox(QMessageBox::Warning, tr("Update In Progress"), infoMsg, QMessageBox::Ignore | QMessageBox::Abort);
             msgBox.setDefaultButton(QMessageBox::Abort);
             msgBox.setModal(true);
@@ -1127,16 +1124,16 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             }
         }
 
-        auto updateFailMarker = QFileInfo(FS::PathCombine(m_dataPath, ".prism_launcher_update.fail"));
+        auto updateFailMarker = QFileInfo(FS::PathCombine(m_dataPath, "." + updatePrefix + "_update.fail"));
         if (updateFailMarker.exists()) {
             auto infoMsg = tr("An update attempt failed\n"
                               "\n"
                               "Please ensure your installation is in working order before "
                               "proceeding.\n"
-                              "Check the Prism Launcher updater log at: \n"
-                              "%1\n"
+                              "Check the %1 updater log at: \n"
+                              "%2\n"
                               "for details on the last update attempt.")
-                               .arg(updateLogPath);
+                               .arg(BuildConfig.LAUNCHER_DISPLAYNAME, updateLogPath);
             auto msgBox = QMessageBox(QMessageBox::Warning, tr("Update Failed"), infoMsg, QMessageBox::Ignore | QMessageBox::Abort);
             msgBox.setDefaultButton(QMessageBox::Abort);
             msgBox.setModal(true);
@@ -1163,16 +1160,15 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             }
         }
 
-        auto updateSuccessMarker = QFileInfo(FS::PathCombine(m_dataPath, ".prism_launcher_update.success"));
+        auto updateSuccessMarker = QFileInfo(FS::PathCombine(m_dataPath, "." + updatePrefix + "_update.success"));
         if (updateSuccessMarker.exists()) {
             auto infoMsg = tr("Update succeeded\n"
                               "\n"
                               "You are now running %1 .\n"
-                              "Check the Prism Launcher updater log at: \n"
-                              "%2\n"
+                              "Check the %2 updater log at: \n"
+                              "%3\n"
                               "for details.")
-                               .arg(BuildConfig.printableVersionString())
-                               .arg(updateLogPath);
+                               .arg(BuildConfig.printableVersionString(), BuildConfig.LAUNCHER_DISPLAYNAME, updateLogPath);
             auto* msgBox = new QMessageBox(QMessageBox::Information, tr("Update Succeeded"), infoMsg, QMessageBox::Ok);
             msgBox->setDefaultButton(QMessageBox::Ok);
             auto res = FS::read(updateLogPath);
