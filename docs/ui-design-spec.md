@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     Modified 2026-12-04 by Arin Launcher Contributors for the progressive blur, panel opacity, and fixed return header. -->
+     Modified 2026-12-04 by Arin Launcher Contributors for the progressive blur, panel opacity, fixed return header, and QML startup and input. -->
 # Arin Launcher 阶段 3 UI 设计与交互规范
 
 本文档记录维护者已确认的 Arin Launcher 桌面主界面视觉结构、交互细节、配置持久化规则及阶段 3（C++ 桥接层 + QML 主壳层）实施边界。
@@ -34,7 +34,14 @@
 | 排序方式 | 上次游玩（默认）、名称、游玩时长、最近添加 | `ArinInstanceSortMode` 存 `arinlauncher.cfg` |
 | 收藏展示策略 | **收藏置顶**与**顶部悬浮栏收藏筛选开关**两者同时提供，并在设置中作为独立可开关选项 | `ArinPinFavoritesFirst`、`ArinShowFavoritesFilterToggle` 存 `arinlauncher.cfg` |
 | 右侧实例设置（阶段 3 范围） | 阶段 3 实现实例头信息、快捷操作（启动/日志/文件夹/复制/导出）、高频设置（分组、内存覆盖、Java 路径覆盖）及模组/版本/存档/资源包/光影/完整设置入口（过渡期桥接旧 Widgets 页面，阶段 4 逐项纯 QML 化） | 内存与 Java 覆盖直接读写上游 `inst->settings()` |
-| 经典界面回退 | 保留 Qt Widgets `MainWindow` 与 `QApplication` 生命周期；继续通过 `--qml-preview` 启动新 QML 主界面，且 QML 界面提供“打开经典界面”入口 | 不破坏原版启动路径 |
+| 主界面启动与回退 | 启动时默认打开 QML 主界面。使用 `--legacy-ui` 打开经典 Qt Widgets `MainWindow`，`--qml-preview` 保留为 QML 启动别名，同时传入两个参数时优先采用 QML。QML 加载失败时自动回退，界面内仍可打开经典窗口。 | 两种界面共用 `QApplication` |
+
+### 拖放与键盘操作
+
+- 将整合包、模组、资源包、光影包或世界存档拖进 QML 主窗口。拖入时显示主题化提示，松开后进入导入流程。整合包通过新建／导入对话框确认后进入任务中心，单项资源通过对话框选择目标实例。
+- `Ctrl+F` 关闭打开的文件夹浮层，聚焦搜索框并全选搜索词。
+- `Esc` 按顺序关闭设计系统预览、关闭文件夹浮层、清除搜索、将焦点移回实例网格、取消实例选中并返回玩家面板。重命名、分组和删除确认弹窗处理自己的按键。
+- 实例网格取得焦点后，方向键在瓷砖间移动。移到实例时同步更新右侧详情，移到文件夹时保留实例选中状态。按 `Enter` 启动当前实例或查看运行日志，按 `Space` 选中实例。当前瓷砖为文件夹时，两个键都可打开文件夹。
 
 ## 3. C++ 适配层模块边界（`launcher/qml/bridge/`）
 

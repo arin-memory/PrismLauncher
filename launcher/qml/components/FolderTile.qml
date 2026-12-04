@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Arin Launcher Contributors
 // Modified 2026-12-04 by Arin Launcher Contributors for wallpaper-aware tiles.
+// Modified 2026-12-04 by Arin Launcher Contributors for grid keyboard focus.
 
 import QtQuick
 import QtQuick.Layouts
@@ -14,6 +15,7 @@ Item {
     property bool hasRunning: false
     property bool hasFavorite: false
     property bool containsSelected: false
+    property bool gridFocused: false
 
     signal folderOpened(string groupName)
 
@@ -22,7 +24,7 @@ Item {
         anchors.fill: parent
         selected: root.containsSelected
         hovered: mouseArea.containsMouse
-        focused: mouseArea.activeFocus
+        focused: mouseArea.activeFocus || root.gridFocused
         translucent: themeBridge.hasBackgroundImage
 
         ColumnLayout {

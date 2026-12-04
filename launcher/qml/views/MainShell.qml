@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Arin Launcher Contributors
 // Modified 2026-12-04 by Arin Launcher Contributors for the two-pass progressive grid blur.
+// Modified 2026-12-04 by Arin Launcher Contributors for drop imports and keyboard navigation.
 
 import QtQuick
 import QtQuick.Controls
@@ -19,12 +20,41 @@ Item {
     property string dialogInstanceId: ""
     property string dialogInstanceName: ""
     property string dialogInitialGroup: ""
+    readonly property bool instanceDialogOpen: renameDialog.visible || groupDialog.visible || deleteDialog.visible
 
     signal toastRequested(string message, string tone)
 
     function selectInstanceAndInspect(instanceId) {
         launcherBridge.selectInstance(instanceId)
         rightPanelMode = "instance"
+    }
+
+    function launchInstanceOrShowLogs(instanceId, isRunning) {
+        if (isRunning) {
+            launcherBridge.openInstanceLogs(instanceId)
+        } else {
+            launcherBridge.launchInstance(instanceId)
+        }
+    }
+
+    function openFolder(group) {
+        folderInstanceModel.groupName = group
+        openedFolderGroup = group
+    }
+
+    function closeFolder() {
+        openedFolderGroup = ""
+        folderInstanceModel.groupName = ""
+        instanceGrid.forceActiveFocus()
+    }
+
+    function closeDesignSystem() {
+        designSystemOpen = false
+        if (openedFolderGroup.length > 0) {
+            folderOverlay.forceActiveFocus()
+        } else {
+            instanceGrid.forceActiveFocus()
+        }
     }
 
     function openContextMenuFor(instanceId, globalX, globalY) {
@@ -47,8 +77,7 @@ Item {
         target: folderInstanceModel
         function onCountChanged() {
             if (root.openedFolderGroup.length > 0 && folderInstanceModel.count === 0) {
-                root.openedFolderGroup = ""
-                folderInstanceModel.groupName = ""
+                root.closeFolder()
             }
         }
     }
@@ -57,6 +86,40 @@ Item {
         target: launcherBridge
         function onSelectedInstanceChanged() {
             if (launcherBridge.selectedInstanceId.length === 0 && root.rightPanelMode === "instance") {
+                root.rightPanelMode = "player"
+            }
+        }
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: !root.instanceDialogOpen && !root.designSystemOpen
+        autoRepeat: false
+        onActivated: {
+            if (root.openedFolderGroup.length > 0) {
+                root.closeFolder()
+            }
+            floatingBar.focusSearch()
+        }
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        enabled: !root.instanceDialogOpen
+        autoRepeat: false
+        onActivated: {
+            if (root.designSystemOpen) {
+                root.closeDesignSystem()
+            } else if (root.openedFolderGroup.length > 0) {
+                root.closeFolder()
+            } else if (instanceModel.searchQuery.length > 0) {
+                instanceModel.searchQuery = ""
+            } else if (floatingBar.searchHasFocus) {
+                floatingBar.clearSearchFocus()
+                instanceGrid.forceActiveFocus()
+            } else if (launcherBridge.selectedInstanceId.length > 0) {
+                launcherBridge.clearSelection()
                 root.rightPanelMode = "player"
             }
         }
@@ -122,16 +185,57 @@ Item {
                         bottomMargin: themeBridge.spacingLg
                         clip: false
                         model: instanceGridModel
-                        visible: instanceGridModel.count > 0
+                        focus: true
+                        activeFocusOnTab: count > 0
+                        keyNavigationEnabled: false
 
                         readonly property int columns: Math.max(2, Math.floor(width / 156))
                         cellWidth: Math.floor(width / columns)
                         cellHeight: 152
 
+                        function navigateGridBy(delta) {
+                            if (count === 0) {
+                                return
+                            }
+                            const nextIndex = currentIndex < 0 ? 0 : Math.max(0, Math.min(count - 1, currentIndex + delta))
+                            currentIndex = nextIndex
+                            positionViewAtIndex(nextIndex, GridView.Contain)
+                            const tile = currentItem as GridTile
+                            if (tile && tile.itemType === "instance") {
+                                root.selectInstanceAndInspect(tile.instanceId)
+                            }
+                        }
+
+                        function activateCurrentTile(launch) {
+                            const tile = currentItem as GridTile
+                            if (!tile) {
+                                return
+                            }
+                            if (tile.itemType === "folder") {
+                                root.openFolder(tile.group)
+                            } else if (launch) {
+                                root.launchInstanceOrShowLogs(tile.instanceId, tile.isRunning)
+                            } else {
+                                root.selectInstanceAndInspect(tile.instanceId)
+                            }
+                        }
+
+                        // Arrow keys from focused tile controls bubble up to the grid.
+                        Keys.onLeftPressed: instanceGrid.navigateGridBy(-1)
+                        Keys.onRightPressed: instanceGrid.navigateGridBy(1)
+                        Keys.onUpPressed: instanceGrid.navigateGridBy(-instanceGrid.columns)
+                        Keys.onDownPressed: instanceGrid.navigateGridBy(instanceGrid.columns)
+                        Keys.onReturnPressed: instanceGrid.activateCurrentTile(true)
+                        Keys.onEnterPressed: instanceGrid.activateCurrentTile(true)
+                        Keys.onSpacePressed: instanceGrid.activateCurrentTile(false)
+
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                        delegate: Item {
+                        delegate: GridTile {}
+
+                        component GridTile: FocusScope {
                             id: gridTileWrap
+                            required property int index
                             required property string itemType
                             required property string instanceId
                             required property string name
@@ -146,8 +250,16 @@ Item {
                             required property bool folderHasRunning
                             required property bool folderHasFavorite
 
+                            readonly property bool gridFocused: GridView.isCurrentItem && instanceGrid.activeFocus
+
                             width: instanceGrid.cellWidth
                             height: instanceGrid.cellHeight
+
+                            onActiveFocusChanged: {
+                                if (activeFocus && index !== instanceGrid.currentIndex) {
+                                    instanceGrid.currentIndex = index
+                                }
+                            }
 
                             InstanceTile {
                                 anchors.fill: parent
@@ -161,16 +273,13 @@ Item {
                                 hasCrashed: gridTileWrap.hasCrashed
                                 isFavorite: gridTileWrap.isFavorite
                                 selected: launcherBridge.selectedInstanceId === gridTileWrap.instanceId
+                                gridFocused: gridTileWrap.gridFocused
 
                                 onActivated: function(id) {
                                     root.selectInstanceAndInspect(id)
                                 }
                                 onLaunchRequested: function(id) {
-                                    if (gridTileWrap.isRunning) {
-                                        launcherBridge.openInstanceLogs(id)
-                                    } else {
-                                        launcherBridge.launchInstance(id)
-                                    }
+                                    root.launchInstanceOrShowLogs(id, gridTileWrap.isRunning)
                                 }
                                 onContextMenuRequested: function(id, gx, gy) {
                                     root.openContextMenuFor(id, gx, gy)
@@ -187,10 +296,10 @@ Item {
                                 hasRunning: gridTileWrap.folderHasRunning
                                 hasFavorite: gridTileWrap.folderHasFavorite
                                 containsSelected: launcherBridge.selectedInstanceId.length > 0 && launcherBridge.selectedInstanceGroup === gridTileWrap.group
+                                gridFocused: gridTileWrap.gridFocused
 
                                 onFolderOpened: function(grp) {
-                                    folderInstanceModel.groupName = grp
-                                    root.openedFolderGroup = grp
+                                    root.openFolder(grp)
                                 }
                             }
                         }
@@ -326,22 +435,16 @@ Item {
 
                 // Centered Frosted Mobile-Style Folder Modal (Option A)
                 FolderOverlay {
+                    id: folderOverlay
                     groupName: root.openedFolderGroup
                     backdropSourceItem: gridViewport
-                    onCloseRequested: {
-                        root.openedFolderGroup = ""
-                        folderInstanceModel.groupName = ""
-                    }
+                    onCloseRequested: root.closeFolder()
                     onInstanceActivated: function(id) {
                         root.selectInstanceAndInspect(id)
                     }
                     onInstanceLaunchRequested: function(id) {
-                        var info = instanceModel.instanceInfo(id)
-                        if (info && info.isRunning) {
-                            launcherBridge.openInstanceLogs(id)
-                        } else {
-                            launcherBridge.launchInstance(id)
-                        }
+                        const info = instanceModel.instanceInfo(id)
+                        root.launchInstanceOrShowLogs(id, info && info.isRunning)
                     }
                     onInstanceContextMenuRequested: function(id, gx, gy) {
                         root.openContextMenuFor(id, gx, gy)
@@ -413,6 +516,72 @@ Item {
         anchors.leftMargin: themeBridge.spacingLg
         anchors.bottomMargin: bottomBar.height + themeBridge.spacingMd
         z: 30
+    }
+
+    DropArea {
+        id: importDropArea
+        anchors.fill: parent
+        z: 35
+        enabled: !root.instanceDialogOpen && !root.designSystemOpen
+
+        onEntered: function(drag) {
+            drag.accepted = drag.hasUrls
+        }
+        onDropped: function(drop) {
+            if (drop.hasUrls) {
+                drop.acceptProposedAction()
+                launcherBridge.importDroppedUrls(drop.urls)
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            visible: opacity > 0.01
+            opacity: importDropArea.containsDrag ? 1.0 : 0.0
+            enabled: false
+            color: themeBridge.isDark ? Qt.rgba(0.06, 0.09, 0.14, 0.72) : Qt.rgba(0.94, 0.96, 1.0, 0.76)
+
+            Behavior on opacity {
+                enabled: !themeBridge.reducedMotion
+                NumberAnimation { duration: themeBridge.motionNormal; easing.type: Easing.OutCubic }
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 2 * themeBridge.spacingLg, 460)
+                height: importCopy.implicitHeight + 2 * themeBridge.spacingLg
+                radius: themeBridge.radiusLg
+                color: themeBridge.surfaceBg
+                border.width: 2
+                border.color: themeBridge.accent
+
+                ColumnLayout {
+                    id: importCopy
+                    anchors.fill: parent
+                    anchors.margins: themeBridge.spacingLg
+                    spacing: themeBridge.spacingSm
+
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Drop to Import")
+                        color: themeBridge.textPrimary
+                        font.pixelSize: themeBridge.fontXl
+                        font.bold: true
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Modpacks (.mrpack, .zip), mods (.jar), resource packs, shaders, or worlds")
+                        color: themeBridge.textSecondary
+                        font.pixelSize: themeBridge.fontBase
+                    }
+                }
+            }
+        }
     }
 
     // Right-click Instance Context Menu
@@ -658,10 +827,17 @@ Item {
 
     // Optional Stage 2 Design System Gallery Overlay
     Rectangle {
+        id: designSystemOverlay
         visible: root.designSystemOpen
         anchors.fill: parent
         z: 40
         color: themeBridge.windowBg
+
+        onVisibleChanged: {
+            if (visible) {
+                designSystemOverlay.forceActiveFocus()
+            }
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -687,7 +863,7 @@ Item {
 
                     ArinButton {
                         text: qsTr("Close")
-                        onClicked: root.designSystemOpen = false
+                        onClicked: root.closeDesignSystem()
                     }
                 }
             }

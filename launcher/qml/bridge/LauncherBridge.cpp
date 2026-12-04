@@ -3,6 +3,7 @@
  *  Arin Launcher - Minecraft Launcher
  *  Copyright (C) 2026 Arin Launcher Contributors
  *  Modified 2026-12-04 by Arin Launcher Contributors for UI language selection and custom backgrounds.
+ *  Modified 2026-12-04 by Arin Launcher Contributors for QML URL and drop imports.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -16,6 +17,7 @@
 #include <QDebug>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QMetaObject>
 #include <QResource>
 #include <QStandardPaths>
 #include <QUrl>
@@ -133,6 +135,10 @@ LauncherBridge::LauncherBridge(Application* app, InstanceListModel* instanceMode
     setUiLanguage(language == QStringLiteral("en_US") ? language : QStringLiteral("zh_CN"));
 
     if (m_app != nullptr) {
+        m_app->setQmlInstanceImportHandler([this](const QString& url, const QMap<QString, QString>& extraInfo) {
+            openCreateOrImportDialog(QString(), url, extraInfo);
+        });
+
         if (auto* accounts = m_app->accounts(); accounts != nullptr) {
             connect(accounts, &AccountList::defaultAccountChanged, this, &LauncherBridge::accountStateChanged);
             connect(accounts, &AccountList::listChanged, this, &LauncherBridge::accountStateChanged);
@@ -169,6 +175,13 @@ LauncherBridge::LauncherBridge(Application* app, InstanceListModel* instanceMode
                         setStatusMessage(tr("%1: %2").arg(title, errorText), QStringLiteral("danger"));
                     }
                 });
+    }
+}
+
+LauncherBridge::~LauncherBridge()
+{
+    if (m_app != nullptr) {
+        m_app->setQmlInstanceImportHandler({});
     }
 }
 
@@ -513,6 +526,38 @@ void LauncherBridge::openInstanceFolder(const QString& instanceId)
 
 void LauncherBridge::createOrImportInstance(const QString& initialGroup)
 {
+    openCreateOrImportDialog(initialGroup, QString(), {});
+}
+
+bool LauncherBridge::importDroppedUrls(const QList<QUrl>& urls)
+{
+    QList<QUrl> validUrls;
+    validUrls.reserve(urls.size());
+    for (const auto& url : urls) {
+        if (!url.isEmpty() && url.isValid() && !url.toString().trimmed().isEmpty()) {
+            validUrls.append(url);
+        }
+    }
+    if (validUrls.isEmpty() || m_app == nullptr) {
+        return false;
+    }
+
+    // Leave the native drop handler before entering any modal Widgets dialogs.
+    QMetaObject::invokeMethod(
+        this,
+        [this, validUrls]() {
+            if (m_app != nullptr) {
+                m_app->processImportUrls(validUrls);
+            }
+        },
+        Qt::QueuedConnection);
+    return true;
+}
+
+void LauncherBridge::openCreateOrImportDialog(const QString& initialGroup,
+                                              const QString& initialUrl,
+                                              const QMap<QString, QString>& extraInfo)
+{
     if (m_app == nullptr || instances() == nullptr) {
         return;
     }
@@ -521,7 +566,7 @@ void LauncherBridge::createOrImportInstance(const QString& initialGroup)
         groupName = m_app->settings()->get(QStringLiteral("LastUsedGroupForNewInstance")).toString();
     }
 
-    NewInstanceDialog dialog(groupName, QString(), {}, nullptr);
+    NewInstanceDialog dialog(groupName, initialUrl, extraInfo, nullptr);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }

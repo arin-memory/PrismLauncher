@@ -3,6 +3,7 @@
  *  Arin Launcher - Minecraft Launcher
  *  Copyright (C) 2026 Arin Launcher Contributors
  *  Modified 2026-12-04 by Arin Launcher Contributors to verify QML resources, contrast, and appearance settings.
+ *  Modified 2026-12-04 by Arin Launcher Contributors to verify drop import validation and translations.
  */
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTranslator>
+#include <QUrl>
 
 #include "InstanceList.h"
 #include "minecraft/auth/AccountList.h"
@@ -116,12 +118,26 @@ class QmlBridgeTest : public QObject {
         QVERIFY(QFile::exists(QStringLiteral(":/arin/shaders/progressive_blur.frag.qsb")));
     }
 
+    void testDroppedUrlsWithoutApplication()
+    {
+        Arin::Qml::LauncherBridge bridge(nullptr);
+        const QUrl invalidUrl(QStringLiteral("http://[invalid"), QUrl::StrictMode);
+        QVERIFY(!invalidUrl.isValid());
+        QVERIFY(!bridge.importDroppedUrls({}));
+        QVERIFY(!bridge.importDroppedUrls({ QUrl(), invalidUrl }));
+        QVERIFY(!bridge.importDroppedUrls({ QUrl::fromLocalFile(QStringLiteral("example.mrpack")) }));
+    }
+
     void testSimplifiedChineseTranslations()
     {
         Arin::Qml::ensureI18nResourcesInitialized();
 
         QTranslator translator;
         QVERIFY(translator.load(QStringLiteral(":/arin/i18n/arin_qml_zh_CN.qm")));
+        QCOMPARE(translator.translate("MainShell", "Drop to Import"), QStringLiteral("\u653e\u5f00\u4ee5\u5bfc\u5165"));
+        QCOMPARE(translator.translate("MainShell", "Modpacks (.mrpack, .zip), mods (.jar), resource packs, shaders, or worlds"),
+                 QStringLiteral("\u6574\u5408\u5305\uff08.mrpack\u3001.zip\uff09\u3001\u6a21\u7ec4\uff08.jar\uff09\u3001"
+                                "\u8d44\u6e90\u5305\u3001\u5149\u5f71\u5305\u6216\u4e16\u754c\u5b58\u6863"));
         QCOMPARE(translator.translate("BottomLaunchBar", "Launch Game"), QStringLiteral("\u542f\u52a8\u6e38\u620f"));
         QCOMPARE(translator.translate("InstanceContextMenu", "Copy..."), QStringLiteral("\u590d\u5236..."));
         QCOMPARE(translator.translate("Arin::Qml::TaskCenterModel", "Completed"), QStringLiteral("\u5df2\u5b8c\u6210"));

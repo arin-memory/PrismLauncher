@@ -3,6 +3,7 @@
  *  Arin Launcher - Minecraft Launcher
  *  Copyright (C) 2026 Arin Launcher Contributors
  *  Modified 2026-12-04 by Arin Launcher Contributors for live retranslation, custom backgrounds, and shader resources.
+ *  Modified 2026-12-04 by Arin Launcher Contributors for the close-after-launch preference.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -53,7 +54,9 @@ void ensureShaderResourcesInitialized()
 QmlPrototypeWindow::QmlPrototypeWindow(Application* app, QObject* parent) : QObject(parent)
 {
     ensureShaderResourcesInitialized();
-    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    if (QQuickStyle::name() != QStringLiteral("Basic")) {
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
+    }
 
     m_engine = new QQmlApplicationEngine(this);
     m_engine->addImageProvider(QStringLiteral("instance-icon"), new IconImageProvider(app != nullptr ? app->icons() : nullptr));
@@ -128,6 +131,15 @@ bool QmlPrototypeWindow::eventFilter(QObject* watched, QEvent* event)
         m_engine->retranslate();
     }
     return QObject::eventFilter(watched, event);
+}
+
+void QmlPrototypeWindow::closeWindow()
+{
+    if (m_engine != nullptr && !m_engine->rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(m_engine->rootObjects().constFirst()); window != nullptr) {
+            window->close();
+        }
+    }
 }
 
 void QmlPrototypeWindow::raiseAndActivate()

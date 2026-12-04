@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Arin Launcher Contributors
+// Modified 2026-12-04 by Arin Launcher Contributors for layered Escape handling.
 
 import QtQuick
 import QtQuick.Controls
@@ -20,9 +21,18 @@ TextField {
     Accessible.role: Accessible.EditableText
     Accessible.name: placeholderText
 
-    Keys.onEscapePressed: {
+    Keys.onShortcutOverride: function(event) {
+        if (event.key === Qt.Key_Escape && text.length > 0) {
+            event.accepted = true
+        }
+    }
+
+    Keys.onEscapePressed: function(event) {
         if (text.length > 0) {
-            text = ""
+            clear()
+            event.accepted = true
+        } else {
+            event.accepted = false
         }
     }
 
@@ -47,6 +57,6 @@ TextField {
         visible: root.text.length > 0
         glyph: "✕"
         accessibleLabel: qsTr("Clear search")
-        onClicked: root.text = ""
+        onClicked: root.clear()
     }
 }

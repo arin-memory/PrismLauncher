@@ -2,8 +2,30 @@
 <!DOCTYPE TS>
 <!-- SPDX-License-Identifier: GPL-3.0-only
      Copyright (C) 2026 Arin Launcher Contributors
-     Modified 2026-12-04 by Arin Launcher Contributors for wallpaper, memory, and panel opacity controls. -->
+     Modified 2026-12-04 by Arin Launcher Contributors for wallpaper, memory, panel opacity, and drag-and-drop import. -->
 <TS version="2.1" language="zh_CN">
+    <context>
+        <name>Application</name>
+        <message>
+            <location filename="../../Application.cpp" line="353"/>
+            <source>Launch the classic Qt Widgets main window instead of the Qt Quick / QML UI</source>
+            <translation>启动经典 Qt Widgets 主窗口，而非 Qt Quick / QML 主界面</translation>
+        </message>
+        <message>
+            <location filename="../../Application.cpp" line="354"/>
+            <source>Launch the Qt Quick / QML main window (default)</source>
+            <translation>启动 Qt Quick / QML 主窗口（默认）</translation>
+        </message>
+        <message>
+            <location filename="../../Application.cpp" line="2220"/>
+            <source>Unsupported Modrinth link.
+
+%1 currently only supports modpack links such as modrinth://modpack/fabulously-optimized.</source>
+            <translation>不支持此 Modrinth 链接。
+
+%1 目前仅支持整合包链接，例如 modrinth://modpack/fabulously-optimized。</translation>
+        </message>
+    </context>
     <context>
         <name>Arin::Qml::AccountBridge</name>
         <message>
@@ -686,6 +708,16 @@
     </context>
     <context>
         <name>MainShell</name>
+        <message>
+            <location filename="../views/MainShell.qml" line="568"/>
+            <source>Drop to Import</source>
+            <translation>放开以导入</translation>
+        </message>
+        <message>
+            <location filename="../views/MainShell.qml" line="578"/>
+            <source>Modpacks (.mrpack, .zip), mods (.jar), resource packs, shaders, or worlds</source>
+            <translation>整合包（.mrpack、.zip）、模组（.jar）、资源包、光影包或世界存档</translation>
+        </message>
         <message>
             <location filename="../views/MainShell.qml" line="205"/>
             <source>No instances match "%1"</source>

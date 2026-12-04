@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Arin Launcher Contributors
 // Modified 2026-12-04 by Arin Launcher Contributors for the borderless toolbar.
+// Modified 2026-12-04 by Arin Launcher Contributors for search focus shortcuts.
 
 import QtQuick
 import QtQuick.Controls
@@ -10,9 +11,20 @@ import "../components"
 Item {
     id: root
 
+    readonly property bool searchHasFocus: searchBox.activeFocus
+
     signal newInstanceRequested()
 
     implicitHeight: 44
+
+    function focusSearch() {
+        searchBox.forceActiveFocus()
+        searchBox.selectAll()
+    }
+
+    function clearSearchFocus() {
+        searchBox.focus = false
+    }
 
     RowLayout {
         anchors.fill: parent

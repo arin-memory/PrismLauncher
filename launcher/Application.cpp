@@ -10,6 +10,7 @@
  *  Copyright (C) 2023 TheKodeToad <TheKodeToad@proton.me>
  *  Copyright (C) 2023 Rachel Powers <508861+Ryex@users.noreply.github.com>
  *  Modified 2026-11-26 by Arin Launcher Contributors (data isolation, env var consistency, upstream version logging, updater naming)
+ *  Modified 2026-12-04 by Arin Launcher Contributors for QML startup and shared import routing.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -45,7 +46,19 @@
 #include "BuildConfig.h"
 
 #include "DataMigrationTask.h"
+#include "Json.h"
 #include "java/JavaInstallList.h"
+#include "minecraft/WorldList.h"
+#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/ResourcePackFolderModel.h"
+#include "minecraft/mod/ShaderPackFolderModel.h"
+#include "minecraft/mod/TexturePackFolderModel.h"
+#include "minecraft/mod/tasks/LocalResourceParse.h"
+#include "modplatform/flame/FlameAPI.h"
+#include "modplatform/flame/FlameModIndex.h"
+#include "modplatform/modrinth/ModrinthAPI.h"
+#include "net/ApiRequest.h"
+#include "net/NetJob.h"
 #include "net/PasteUpload.h"
 #include "tasks/Task.h"
 #include "tools/GenericProfiler.h"
@@ -54,6 +67,8 @@
 #include "ui/ToolTipFilter.h"
 #include "ui/ViewLogWindow.h"
 
+#include "ui/dialogs/ImportResourceDialog.h"
+#include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/instanceview/AccessibleInstanceView.h"
 
@@ -98,13 +113,16 @@
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QList>
+#include <QMessageBox>
 #include <QNetworkAccessManager>
+#include <QPointer>
 #include <QStringList>
 #include <QStringLiteral>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QTranslator>
+#include <QUrlQuery>
 #include <QWindow>
 #include <utility>
 
@@ -332,7 +350,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
           { "show-window", "Show the main launcher window (useful in combination with --launch)" },
           { { "I", "import" }, "Import instance or resource from specified local path or URL", "url" },
           { "show", "Opens the window for the specified instance (by instance ID)", "show" },
-          { "qml-preview", "Launch the experimental Qt Quick / QML prototype window" } });
+          { "legacy-ui", tr("Launch the classic Qt Widgets main window instead of the Qt Quick / QML UI") },
+          { "qml-preview", tr("Launch the Qt Quick / QML main window (default)") } });
     // Has to be positional for some OS to handle that properly
     parser.addPositionalArgument("URL", "Import the resource(s) at the given URL(s) (same as -I / --import)", "[URL...]");
 
@@ -353,7 +372,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     m_instanceIdToShowWindowOf = parser.value("show");
     m_showMainWindow = parser.isSet("show-window");
-    m_qmlPreview = parser.isSet("qml-preview");
+    m_useLegacyUi = parser.isSet("legacy-ui") && !parser.isSet("qml-preview");
 
     for (const auto& url : parser.values("import")) {
         m_urlsToImport.append(normalizeImportUrl(url));
@@ -1064,7 +1083,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     }
 
 #ifdef Q_OS_MACOS
-    connect(this, &Application::clickedOnDock, this, [this]() { this->showMainWindow(); });
+    connect(this, &Application::clickedOnDock, this, &Application::activatePrimaryWindow);
 #endif
 
     connect(this, &Application::aboutToQuit, this, [this]() {
@@ -1359,11 +1378,9 @@ bool Application::event(QEvent* event)
 #endif
 
     if (event->type() == QEvent::FileOpen) {
-        if (!m_mainWindow) {
-            showMainWindow(false);
-        }
         auto* ev = static_cast<QFileOpenEvent*>(event);
-        m_mainWindow->processURLs({ ev->url() });
+        activatePrimaryWindow();
+        processImportUrls({ ev->url() });
     }
 
     return QApplication::event(event);
@@ -1411,8 +1428,8 @@ void Application::performMainStartupAction()
             return;
         }
     }
-    if (m_qmlPreview && showQmlPrototypeWindow()) {
-        qDebug() << "<> Experimental QML prototype window shown.";
+    if (!m_useLegacyUi && showQmlPrototypeWindow()) {
+        qDebug() << "<> QML main window shown.";
     } else if (!m_mainWindow) {
         // normal main window
         showMainWindow(false);
@@ -1439,8 +1456,8 @@ void Application::performMainStartupAction()
     }
 
     if (!m_urlsToImport.isEmpty()) {
-        qDebug() << "<> Importing from url:" << m_urlsToImport;
-        m_mainWindow->processURLs(m_urlsToImport);
+        qDebug() << "<> Processing startup import URLs.";
+        processImportUrls(m_urlsToImport);
     }
 }
 
@@ -1453,6 +1470,11 @@ void Application::showFatalErrorMessage(const QString& title, const QString& con
 
 Application::~Application()
 {
+    if (auto* window = std::exchange(m_qmlPrototypeWindow, nullptr); window != nullptr) {
+        disconnect(window, nullptr, this, nullptr);
+        delete window;
+    }
+
     // Shut down logger by setting the logger function to nothing
     qInstallMessageHandler(nullptr);
 }
@@ -1468,30 +1490,21 @@ void Application::messageReceived(const QByteArray& message)
 
     auto& command = received.command;
 
-    if (status() != Initialized) {
-        bool isLoginAtempt = false;
-        if (command == "import") {
-            QString url = received.args["url"];
-            isLoginAtempt = !url.isEmpty() && normalizeImportUrl(url).scheme() == BuildConfig.LAUNCHER_APP_BINARY_NAME;
-        }
-        if (!isLoginAtempt) {
-            qDebug() << "Received message" << message << "while still initializing. It will be ignored.";
-            return;
-        }
+    if (status() != Initialized && command != "import") {
+        qDebug() << "Received command" << command << "while still initializing. It will be ignored.";
+        return;
     }
 
     if (command == "activate") {
-        showMainWindow();
+        activatePrimaryWindow();
     } else if (command == "import") {
         QString url = received.args["url"];
         if (url.isEmpty()) {
             qWarning() << "Received" << command << "message without a zip path/URL.";
             return;
         }
-        if (!m_mainWindow) {
-            showMainWindow(false);
-        }
-        m_mainWindow->processURLs({ normalizeImportUrl(url) });
+        activatePrimaryWindow();
+        processImportUrls({ normalizeImportUrl(url) });
     } else if (command == "launch") {
         QString id = received.args["id"];
         QString server = received.args["server"];
@@ -1694,6 +1707,26 @@ void Application::ShowGlobalSettings(class QWidget* parent, QString openPage)
         PageDialog dlg(m_globalSettingsProvider.get(), std::move(openPage), parent);
         connect(&dlg, &PageDialog::applied, this, &Application::globalSettingsApplied);
         dlg.exec();
+    }
+}
+
+void Application::activatePrimaryWindow()
+{
+    if (status() != Initialized) {
+        return;
+    }
+    if (!m_useLegacyUi && (m_qmlPrototypeWindow != nullptr || (!m_mainWindow && s_qmlPreviewFactory)) && showQmlPrototypeWindow()) {
+        return;
+    }
+    showMainWindow(false);
+}
+
+void Application::closeLauncherWindows()
+{
+    closeAllWindows();
+    // QApplication::closeAllWindows() only closes QWidget windows.
+    if (m_qmlPrototypeWindow != nullptr) {
+        QMetaObject::invokeMethod(m_qmlPrototypeWindow, "closeWindow");
     }
 }
 
@@ -2077,6 +2110,276 @@ void Application::triggerUpdateCheck()
         m_updater->checkForUpdates();
     } else {
         qDebug() << "Updater not available.";
+    }
+}
+
+void Application::setQmlInstanceImportHandler(InstanceImportCallback handler)
+{
+    m_qmlInstanceImportHandler = std::move(handler);
+}
+
+void Application::processImportUrls(QList<QUrl> urls, QWidget* dialogParent, const InstanceImportCallback& onAddInstance)
+{
+    const QPointer<QWidget> parentWindow = dialogParent != nullptr ? dialogParent : (m_qmlInstanceImportHandler ? nullptr : m_mainWindow);
+
+    // Keep the existing Widgets translation context for messages moved from MainWindow.
+    const auto showError = [parentWindow](const QString& reason) {
+        CustomMessageBox::selectable(parentWindow, MainWindow::tr("Error"), reason, QMessageBox::Critical)->show();
+    };
+
+    const auto runImportTask = [parentWindow, &showError](Task* task) {
+        ProgressDialog progress(parentWindow);
+        connect(task, &Task::failed, &progress, showError);
+        progress.showSkipButton();
+        progress.execWithTask(task);
+        return task->wasSuccessful();
+    };
+
+    const auto addInstanceHandler = [&](const QString& url, const QMap<QString, QString>& extraInfo) {
+        if (onAddInstance) {
+            onAddInstance(url, extraInfo);
+            return;
+        }
+        if (const auto handler = m_qmlInstanceImportHandler) {
+            handler(url, extraInfo);
+            return;
+        }
+        if (m_mainWindow != nullptr) {
+            m_mainWindow->addInstance(url, extraInfo);
+            return;
+        }
+
+        const auto group = settings()->get("LastUsedGroupForNewInstance").toString();
+        NewInstanceDialog dialog(group, url, extraInfo, parentWindow);
+        if (dialog.exec() != QDialog::Accepted) {
+            return;
+        }
+        settings()->set("LastUsedGroupForNewInstance", dialog.instGroup());
+        settings()->set("LastUsedInstDirForNewInstance", dialog.instDir());
+
+        if (auto* creationTask = dialog.extractTask(); creationTask != nullptr) {
+            unique_qobject_ptr<Task> task(instances()->wrapInstanceTask(creationTask));
+            if (runImportTask(task.get())) {
+                const auto warnings = task->warnings();
+                if (!warnings.isEmpty()) {
+                    CustomMessageBox::selectable(parentWindow, MainWindow::tr("Warnings"), warnings.join('\n'), QMessageBox::Warning)
+                        ->show();
+                }
+            }
+        }
+    };
+
+    for (auto& url : urls) {
+        if (url.isEmpty() || url.toString().trimmed().isEmpty()) {
+            continue;
+        }
+
+        // isLocalFile() requires an explicit scheme.
+        if (url.scheme().isEmpty()) {
+            url.setScheme("file");
+        }
+
+        const bool isLauncherUrl = url.scheme() == BuildConfig.LAUNCHER_APP_BINARY_NAME;
+        const bool isExternalImport =
+            url.host().compare("import", Qt::CaseInsensitive) == 0 || url.path().startsWith("/import", Qt::CaseInsensitive);
+
+        // The setup wizard can be waiting for an OAuth reply before the main UI is ready.
+        if (isLauncherUrl && url.host() != "install" && !isExternalImport) {
+            QVariantMap receivedData;
+            const QUrlQuery query(url.query());
+            const auto items = query.queryItems();
+            for (const auto& item : items) {
+                receivedData.insert(item.first, item.second);
+            }
+            emit oauthReplyRecieved(receivedData);
+            continue;
+        }
+        if (status() == StartingUp) {
+            m_urlsToImport.append(url);
+            continue;
+        }
+        if (status() != Initialized) {
+            continue;
+        }
+
+        qDebug() << "Processing" << url.toDisplayString(QUrl::RemoveUserInfo | QUrl::RemoveQuery | QUrl::RemoveFragment);
+
+        ModPlatform::IndexedVersion version;
+        QMap<QString, QString> extraInfo;
+        QString localFilePath;
+        if (url.isLocalFile()) {
+            localFilePath = url.toLocalFile();
+        } else {
+            QUrl downloadUrl;
+            if (url.scheme().compare("modrinth", Qt::CaseInsensitive) == 0) {
+                const auto packId = ModrinthAPI::getModpackIdFromUrl(url);
+                if (!packId.isEmpty()) {
+                    extraInfo.insert("pack_id", packId);
+                    addInstanceHandler(url.toString(), extraInfo);
+                } else {
+                    showError(tr("Unsupported Modrinth link.\n\n%1 currently only supports modpack links such as "
+                                 "modrinth://modpack/fabulously-optimized.")
+                                  .arg(BuildConfig.LAUNCHER_DISPLAYNAME));
+                }
+                continue;
+            }
+            if (url.scheme() == "curseforge" || (isLauncherUrl && url.host() == "install")) {
+                // curseforge://install?addonId=ID&fileId=ID, or the launcher scheme with platform=curseforge.
+                const QUrlQuery query(url);
+                const auto platform = query.queryItemValue("platform");
+                if (isLauncherUrl && platform.compare("curseforge", Qt::CaseInsensitive) != 0) {
+                    qDebug() << "Invalid mod distribution platform:" << platform;
+                    continue;
+                }
+
+                const auto addonIds = query.allQueryItemValues("addonId");
+                const auto fileIds = query.allQueryItemValues("fileId");
+                if (addonIds.isEmpty() || fileIds.isEmpty()) {
+                    qDebug() << "Invalid CurseForge link: missing addonId or fileId.";
+                    continue;
+                }
+
+                const auto& addonId = addonIds.constFirst();
+                const auto& fileId = fileIds.constFirst();
+                extraInfo.insert("pack_id", addonId);
+                extraInfo.insert("pack_version_id", fileId);
+
+                auto [job, response] = FlameAPI::getFile(addonId, fileId);
+                if (!runImportTask(job.get())) {
+                    continue;
+                }
+                const auto doc = Json::requireDocument(*response);
+                if (!doc) {
+                    showError(doc.error());
+                    continue;
+                }
+                const auto versionResult = FlameMod::loadIndexedPackVersion(doc->object()["data"].toObject());
+                if (!versionResult) {
+                    showError(versionResult.error());
+                    continue;
+                }
+                version = versionResult.value();
+                downloadUrl = QUrl(version.downloadUrl);
+                if (!downloadUrl.isValid()) {
+                    showError(MainWindow::tr("The modpack, mod, or resource %1 is blocked for third-parties! Please download it manually.")
+                                  .arg(version.fileName));
+                    continue;
+                }
+            } else if ((url.scheme() == "prismlauncher" || isLauncherUrl) && isExternalImport) {
+                // Prefer the query parameter, with /import/ENCODED and import/ENCODED accepted as well.
+                const QUrlQuery query(url);
+                auto encodedTarget = query.queryItemValue("url");
+                if (encodedTarget.isEmpty()) {
+                    auto path = url.path();
+                    if (path.startsWith("/import/", Qt::CaseInsensitive)) {
+                        path = path.mid(QStringLiteral("/import/").size());
+                    } else if (url.host().compare("import", Qt::CaseInsensitive) == 0 && path.startsWith('/')) {
+                        path = path.mid(1);
+                    }
+                    if (!path.isEmpty() && path != "/import") {
+                        encodedTarget = path;
+                    }
+                }
+
+                if (encodedTarget.isEmpty()) {
+                    showError(MainWindow::tr("Invalid import link: missing 'url' parameter."));
+                    continue;
+                }
+
+                const auto target = QUrl::fromUserInput(QUrl::fromPercentEncoding(encodedTarget.toUtf8()).trimmed());
+                if (!target.isValid() || (target.scheme() != "https" && target.scheme() != "http")) {
+                    showError(MainWindow::tr("Invalid import link: URL must be http(s)."));
+                    continue;
+                }
+
+                const auto answer =
+                    QMessageBox::question(parentWindow, MainWindow::tr("Install modpack"),
+                                          MainWindow::tr("Do you want to download and import a modpack from:\n%1\n\nURL:\n%2")
+                                              .arg(target.host(), target.toString()),
+                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+                if (answer != QMessageBox::Yes) {
+                    continue;
+                }
+                downloadUrl = target;
+            } else {
+                downloadUrl = url;
+            }
+
+            if (!downloadUrl.isValid()) {
+                continue;
+            }
+            const auto cachePath = downloadUrl.host() + '/' + downloadUrl.path();
+            auto entry = metacache()->resolveEntry("general", cachePath);
+            entry->setStale(true);
+            unique_qobject_ptr<NetJob> downloadJob(new NetJob(MainWindow::tr("Modpack download"), network()));
+            downloadJob->addNetAction(Net::ApiRequest::makeCached(downloadUrl, entry));
+            if (!runImportTask(downloadJob.get())) {
+                continue;
+            }
+            localFilePath = entry->getFullPath();
+        }
+
+        const auto localFileName = QDir::toNativeSeparators(localFilePath);
+        const QFileInfo localFileInfo(localFileName);
+        if (localFileName.isEmpty() || !localFileInfo.exists()) {
+            qDebug() << "Ignoring invalid path" << localFileName;
+            continue;
+        }
+
+        const auto type = ResourceUtils::identify(localFileInfo);
+        if (ModPlatform::ResourceTypeUtils::g_VALID_RESOURCES.count(type) == 0) {
+            addInstanceHandler(localFileName, extraInfo);
+            continue;
+        }
+
+        if (instances()->count() <= 0) {
+            CustomMessageBox::selectable(
+                parentWindow, MainWindow::tr("No instance!"),
+                MainWindow::tr("No instance available to add the resource to.\nPlease create a new instance before "
+                               "attempting to install this resource again."),
+                QMessageBox::Critical)
+                ->show();
+            continue;
+        }
+
+        ImportResourceDialog dialog(localFileName, type, parentWindow);
+        if (parentWindow.isNull()) {
+            dialog.setWindowModality(Qt::ApplicationModal);
+        }
+        if (dialog.exec() != QDialog::Accepted) {
+            continue;
+        }
+
+        auto* instance = instances()->getInstanceById(dialog.selectedInstanceKey);
+        if (instance == nullptr) {
+            continue;
+        }
+        qDebug() << "Adding resource" << localFileName << "to" << dialog.selectedInstanceKey;
+
+        switch (type) {
+            case ModPlatform::ResourceType::ResourcePack:
+                instance->resourcePackList()->installResourceWithFlameMetadata(localFileName, version);
+                break;
+            case ModPlatform::ResourceType::TexturePack:
+                instance->texturePackList()->installResourceWithFlameMetadata(localFileName, version);
+                break;
+            case ModPlatform::ResourceType::DataPack:
+                qWarning() << "Importing of Data Packs not supported at this time. Ignoring" << localFileName;
+                break;
+            case ModPlatform::ResourceType::Mod:
+                instance->loaderModList()->installResourceWithFlameMetadata(localFileName, version);
+                break;
+            case ModPlatform::ResourceType::ShaderPack:
+                instance->shaderPackList()->installResourceWithFlameMetadata(localFileName, version);
+                break;
+            case ModPlatform::ResourceType::World:
+                instance->worldList()->installWorld(localFileInfo);
+                break;
+            case ModPlatform::ResourceType::Unknown:
+            default:
+                qDebug() << "Can't Identify" << localFileName << "Ignoring it.";
+                break;
+        }
     }
 }
 

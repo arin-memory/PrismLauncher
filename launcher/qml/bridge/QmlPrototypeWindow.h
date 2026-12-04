@@ -3,6 +3,7 @@
  *  Arin Launcher - Minecraft Launcher
  *  Copyright (C) 2026 Arin Launcher Contributors
  *  Modified 2026-12-04 by Arin Launcher Contributors for live retranslation and shader resources.
+ *  Modified 2026-12-04 by Arin Launcher Contributors for the close-after-launch preference.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -28,6 +29,7 @@ class QmlPrototypeWindow : public QObject {
     bool isLoaded() const { return m_loaded; }
 
    public slots:
+    void closeWindow();
     void raiseAndActivate();
 
    private:

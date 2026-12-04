@@ -3,6 +3,7 @@
  *  Arin Launcher - Minecraft Launcher
  *  Copyright (C) 2026 Arin Launcher Contributors
  *  Modified 2026-12-04 by Arin Launcher Contributors for UI language selection and custom backgrounds.
+ *  Modified 2026-12-04 by Arin Launcher Contributors for QML URL and drop imports.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -11,9 +12,12 @@
 
 #pragma once
 
+#include <QList>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QTranslator>
+#include <QUrl>
 
 class Application;
 class InstanceList;
@@ -78,6 +82,7 @@ class LauncherBridge : public QObject {
                             InstanceListModel* instanceModel = nullptr,
                             TaskCenterModel* taskCenter = nullptr,
                             QObject* parent = nullptr);
+    ~LauncherBridge() override;
 
     QString displayName() const;
     QString version() const;
@@ -132,6 +137,7 @@ class LauncherBridge : public QObject {
     Q_INVOKABLE void openInstanceFolder(const QString& instanceId);
 
     Q_INVOKABLE void createOrImportInstance(const QString& initialGroup = QString());
+    Q_INVOKABLE bool importDroppedUrls(const QList<QUrl>& urls);
     Q_INVOKABLE void copyInstance(const QString& instanceId);
     Q_INVOKABLE bool renameInstance(const QString& instanceId, const QString& newName);
     Q_INVOKABLE bool deleteInstance(const QString& instanceId);
@@ -162,6 +168,7 @@ class LauncherBridge : public QObject {
    private:
     InstanceList* instances() const;
     MinecraftInstance* instanceById(const QString& id) const;
+    void openCreateOrImportDialog(const QString& initialGroup, const QString& initialUrl, const QMap<QString, QString>& extraInfo);
     void setStatusMessage(const QString& message, const QString& tone = QStringLiteral("accent"));
     void emitInstanceStateChanged();
 

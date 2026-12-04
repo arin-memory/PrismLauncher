@@ -2,6 +2,7 @@
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *  Modified 2026-12-04 by Arin Launcher Contributors for the primary window lifecycle.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -58,7 +59,7 @@ LauncherPartLaunch::LauncherPartLaunch(LaunchTask* parent)
             connect(&m_process, &LoggedProcess::log, this, [connection](const QStringList& lines, [[maybe_unused]] MessageLevel level) {
                 qDebug() << lines;
                 if (lines.filter(s_settingUser).length() != 0) {
-                    APPLICATION->closeAllWindows();
+                    APPLICATION->closeLauncherWindows();
                     disconnect(*connection);
                 }
             });
@@ -178,7 +179,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
         case LoggedProcess::Finished: {
             auto* instance = m_parent->instance();
             if (instance->settings()->get("CloseAfterLaunch").toBool()) {
-                APPLICATION->showMainWindow();
+                APPLICATION->activatePrimaryWindow();
             }
 
             m_parent->setPid(-1);

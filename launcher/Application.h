@@ -4,6 +4,7 @@
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
  *  Copyright (C) 2022 Tayou <git@tayou.org>
  *  Copyright (C) 2023 TheKodeToad <TheKodeToad@proton.me>
+ *  Modified 2026-12-04 by Arin Launcher Contributors for primary window selection and shared import routing.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -45,6 +46,8 @@
 #include <QDebug>
 #include <QFlag>
 #include <QIcon>
+#include <QList>
+#include <QMap>
 #include <QMutex>
 #include <QUrl>
 
@@ -65,6 +68,7 @@ class InstanceList;
 class AccountList;
 class IconList;
 class QNetworkAccessManager;
+class QWidget;
 class JavaInstallList;
 class ExternalUpdater;
 class BaseProfilerFactory;
@@ -187,10 +191,17 @@ class Application : public QApplication {
     InstanceWindow* showInstanceWindow(MinecraftInstance* instance, const QString& page = QString());
     MainWindow* showMainWindow(bool minimized = false);
     ViewLogWindow* showLogWindow();
+    void activatePrimaryWindow();
+    void closeLauncherWindows();
+    bool useLegacyUi() const { return m_useLegacyUi; }
 
     using QmlPreviewFactory = std::function<QObject*(Application*)>;
     static void setQmlPreviewFactory(QmlPreviewFactory factory);
     bool showQmlPrototypeWindow();
+
+    using InstanceImportCallback = std::function<void(const QString&, const QMap<QString, QString>&)>;
+    void setQmlInstanceImportHandler(InstanceImportCallback handler);
+    void processImportUrls(QList<QUrl> urls, QWidget* dialogParent = nullptr, const InstanceImportCallback& onAddInstance = {});
 
     void updateIsRunning(bool running);
     bool updatesAreAllowed() const;
@@ -283,9 +294,11 @@ class Application : public QApplication {
     // main window, if any
     MainWindow* m_mainWindow = nullptr;
 
-    // experimental QML prototype window owner, if any
+    // QML main window owner, if any
     QObject* m_qmlPrototypeWindow = nullptr;
     static QmlPreviewFactory s_qmlPreviewFactory;
+    bool m_useLegacyUi = false;
+    InstanceImportCallback m_qmlInstanceImportHandler;
 
     // log window, if any
     ViewLogWindow* m_viewLogWindow = nullptr;
@@ -307,7 +320,6 @@ class Application : public QApplication {
     QList<QUrl> m_urlsToImport;
     QString m_instanceIdToShowWindowOf;
     bool m_showMainWindow = false;
-    bool m_qmlPreview = false;
     std::unique_ptr<QFile> logFile;
     std::unique_ptr<LogModel> logModel;
 
