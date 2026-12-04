@@ -2,6 +2,7 @@
 /*
  *  Arin Launcher - Minecraft Launcher
  *  Copyright (C) 2026 Arin Launcher Contributors
+ *  Modified 2026-12-04 by Arin Launcher Contributors for live retranslation, custom backgrounds, and shader resources.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -18,61 +19,79 @@
 #include <QQmlExtensionPlugin>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QResource>
 #include <QUrl>
 
+#include "AccountAvatarProvider.h"
+#include "AccountBridge.h"
 #include "Application.h"
 #include "IconImageProvider.h"
+#include "InstanceGridModel.h"
 #include "InstanceListModel.h"
 #include "LauncherBridge.h"
 #include "PlatformWindowBridge.h"
+#include "TaskCenterModel.h"
 #include "ThemeBridge.h"
 
 Q_IMPORT_QML_PLUGIN(Arin_UIPlugin)
 
+// Q_INIT_RESOURCE must resolve the generated symbol in the global namespace.
+static bool initArinQmlShaderResources()
+{
+    Q_INIT_RESOURCE(arin_qml_shaders);
+    return true;
+}
+
 namespace Arin::Qml {
 
-namespace {
-
-class LanguageRetranslateFilter : public QObject {
-   public:
-    explicit LanguageRetranslateFilter(QQmlApplicationEngine* engine, QObject* parent = nullptr) : QObject(parent), m_engine(engine) {}
-
-   protected:
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        if (event->type() == QEvent::LanguageChange && m_engine != nullptr) {
-            m_engine->retranslate();
-        }
-        return QObject::eventFilter(watched, event);
-    }
-
-   private:
-    QQmlApplicationEngine* m_engine = nullptr;
-};
-
-}  // namespace
+void ensureShaderResourcesInitialized()
+{
+    static const bool initialized = initArinQmlShaderResources();
+    Q_UNUSED(initialized);
+}
 
 QmlPrototypeWindow::QmlPrototypeWindow(Application* app, QObject* parent) : QObject(parent)
 {
+    ensureShaderResourcesInitialized();
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     m_engine = new QQmlApplicationEngine(this);
     m_engine->addImageProvider(QStringLiteral("instance-icon"), new IconImageProvider(app != nullptr ? app->icons() : nullptr));
+    m_engine->addImageProvider(QStringLiteral("account-avatar"),
+                               new AccountAvatarProvider(app != nullptr ? app->accounts() : nullptr));
 
     auto* settings = app != nullptr ? app->settings() : nullptr;
-    auto* instanceModel =
-        new InstanceListModel(app != nullptr ? app->instances() : nullptr, app != nullptr ? app->icons() : nullptr, this);
-    auto* launcherBridge = new LauncherBridge(app, this);
-    auto* themeBridge = new ThemeBridge(settings, this);
+    auto* instanceModel = new InstanceListModel(app != nullptr ? app->instances() : nullptr,
+                                                app != nullptr ? app->icons() : nullptr, settings, this);
+    auto* taskCenterModel = new TaskCenterModel(this);
+    // Install translations before the grid caches summaries and QML evaluates bindings.
+    auto* launcherBridge = new LauncherBridge(app, instanceModel, taskCenterModel, this);
+    auto* instanceGridModel = new InstanceGridModel(instanceModel, settings, this);
+    auto* folderInstanceModel = new FolderInstancesProxy(instanceModel, this);
+    auto* accountBridge = new AccountBridge(app, app != nullptr ? app->accounts() : nullptr, this);
+    auto* themeBridge = new ThemeBridge(settings, app != nullptr ? app->dataRoot() : QString(), this);
+    launcherBridge->setThemeBridge(themeBridge);
     auto* platformWindowBridge = new PlatformWindowBridge(themeBridge, settings, this);
 
+    connect(launcherBridge, &LauncherBridge::uiLanguageChanged, accountBridge, &AccountBridge::accountChanged);
+    connect(launcherBridge, &LauncherBridge::uiLanguageChanged, instanceModel, [instanceModel]() {
+        if (const int rows = instanceModel->rowCount(); rows > 0) {
+            emit instanceModel->dataChanged(instanceModel->index(0, 0), instanceModel->index(rows - 1, 0),
+                                            { InstanceListModel::SummaryRole });
+        }
+    });
+
     m_engine->rootContext()->setContextProperty(QStringLiteral("instanceModel"), instanceModel);
+    m_engine->rootContext()->setContextProperty(QStringLiteral("instanceGridModel"), instanceGridModel);
+    m_engine->rootContext()->setContextProperty(QStringLiteral("folderInstanceModel"), folderInstanceModel);
+    m_engine->rootContext()->setContextProperty(QStringLiteral("taskCenterModel"), taskCenterModel);
+    m_engine->rootContext()->setContextProperty(QStringLiteral("accountBridge"), accountBridge);
     m_engine->rootContext()->setContextProperty(QStringLiteral("launcherBridge"), launcherBridge);
     m_engine->rootContext()->setContextProperty(QStringLiteral("themeBridge"), themeBridge);
     m_engine->rootContext()->setContextProperty(QStringLiteral("platformWindowBridge"), platformWindowBridge);
 
     if (auto* coreApp = QCoreApplication::instance(); coreApp != nullptr) {
-        coreApp->installEventFilter(new LanguageRetranslateFilter(m_engine, this));
+        coreApp->installEventFilter(this);
     }
 
     connect(m_engine, &QQmlApplicationEngine::warnings, this, [](const QList<QQmlError>& warnings) {
@@ -96,7 +115,20 @@ QmlPrototypeWindow::QmlPrototypeWindow(Application* app, QObject* parent) : QObj
     }
 }
 
-QmlPrototypeWindow::~QmlPrototypeWindow() = default;
+QmlPrototypeWindow::~QmlPrototypeWindow()
+{
+    if (auto* coreApp = QCoreApplication::instance(); coreApp != nullptr) {
+        coreApp->removeEventFilter(this);
+    }
+}
+
+bool QmlPrototypeWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
+        m_engine->retranslate();
+    }
+    return QObject::eventFilter(watched, event);
+}
 
 void QmlPrototypeWindow::raiseAndActivate()
 {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Arin Launcher Contributors
+// Modified 2026-12-04 by Arin Launcher Contributors for translucent card surfaces.
 
 import QtQuick
 
@@ -10,11 +11,13 @@ Rectangle {
     property bool hovered: false
     property bool focused: false
     property bool elevated: false
+    property bool translucent: false
 
     radius: themeBridge.radiusMd
     color: {
-        if (selected) return themeBridge.surfaceSelected
-        if (hovered) return themeBridge.surfaceHover
+        if (selected) return translucent ? themeBridge.cardSelectedOverImage : themeBridge.surfaceSelected
+        if (hovered) return translucent ? themeBridge.cardHoverOverImage : themeBridge.surfaceHover
+        if (translucent) return themeBridge.cardBgOverImage
         return elevated ? themeBridge.surfaceElevated : themeBridge.surfaceBg
     }
     border.width: focused || selected ? 2 : 1

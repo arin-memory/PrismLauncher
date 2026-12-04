@@ -2,6 +2,7 @@
 /*
  *  Arin Launcher - Minecraft Launcher
  *  Copyright (C) 2026 Arin Launcher Contributors
+ *  Modified 2026-12-04 by Arin Launcher Contributors for custom backgrounds, contrast, and panel opacity.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -13,6 +14,7 @@
 #include <QColor>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 
 class SettingsObject;
 
@@ -29,19 +31,27 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(QColor windowBgTranslucent READ windowBgTranslucent NOTIFY themeChanged)
     Q_PROPERTY(QColor sidebarBg READ sidebarBg NOTIFY themeChanged)
     Q_PROPERTY(QColor sidebarBgTranslucent READ sidebarBgTranslucent NOTIFY themeChanged)
+    Q_PROPERTY(QColor sidebarBgOverImage READ sidebarBgOverImage NOTIFY themeChanged)
     Q_PROPERTY(QColor surfaceBg READ surfaceBg NOTIFY themeChanged)
     Q_PROPERTY(QColor surfaceBgTranslucent READ surfaceBgTranslucent NOTIFY themeChanged)
+    Q_PROPERTY(QColor surfaceBgOverImage READ surfaceBgOverImage NOTIFY themeChanged)
     Q_PROPERTY(QColor surfaceElevated READ surfaceElevated NOTIFY themeChanged)
     Q_PROPERTY(QColor surfaceHover READ surfaceHover NOTIFY themeChanged)
     Q_PROPERTY(QColor surfaceSelected READ surfaceSelected NOTIFY themeChanged)
+    Q_PROPERTY(QColor cardBgOverImage READ cardBgOverImage NOTIFY themeChanged)
+    Q_PROPERTY(QColor cardHoverOverImage READ cardHoverOverImage NOTIFY themeChanged)
+    Q_PROPERTY(QColor cardSelectedOverImage READ cardSelectedOverImage NOTIFY themeChanged)
     Q_PROPERTY(QColor borderSubtle READ borderSubtle NOTIFY themeChanged)
     Q_PROPERTY(QColor borderStrong READ borderStrong NOTIFY themeChanged)
     Q_PROPERTY(QColor focusRing READ focusRing NOTIFY themeChanged)
+    Q_PROPERTY(double sidebarBgOpacity READ sidebarBgOpacity WRITE setSidebarBgOpacity NOTIFY surfaceOpacityChanged)
+    Q_PROPERTY(double bottomBarBgOpacity READ bottomBarBgOpacity WRITE setBottomBarBgOpacity NOTIFY surfaceOpacityChanged)
 
     // Semantic brand & status tokens (WCAG AA checked)
     Q_PROPERTY(QColor accent READ accent NOTIFY themeChanged)
     Q_PROPERTY(QColor accentHover READ accentHover NOTIFY themeChanged)
     Q_PROPERTY(QColor accentText READ accentText NOTIFY themeChanged)
+    Q_PROPERTY(QColor accentForeground READ accentForeground NOTIFY themeChanged)
     Q_PROPERTY(QColor textPrimary READ textPrimary NOTIFY themeChanged)
     Q_PROPERTY(QColor textSecondary READ textSecondary NOTIFY themeChanged)
     Q_PROPERTY(QColor textMuted READ textMuted NOTIFY themeChanged)
@@ -58,6 +68,13 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(QColor dangerHover READ dangerHover NOTIFY themeChanged)
     Q_PROPERTY(QColor dangerSoftBg READ dangerSoftBg NOTIFY themeChanged)
     Q_PROPERTY(QColor dangerText READ dangerText NOTIFY themeChanged)
+
+    Q_PROPERTY(bool hasBackgroundImage READ hasBackgroundImage NOTIFY backgroundChanged)
+    Q_PROPERTY(QUrl backgroundImageUrl READ backgroundImageUrl NOTIFY backgroundChanged)
+    Q_PROPERTY(QString backgroundImageName READ backgroundImageName NOTIFY backgroundChanged)
+    Q_PROPERTY(double backgroundScrimOpacity READ backgroundScrimOpacity WRITE setBackgroundScrimOpacity NOTIFY backgroundChanged)
+    Q_PROPERTY(double backgroundBlur READ backgroundBlur WRITE setBackgroundBlur NOTIFY backgroundChanged)
+    Q_PROPERTY(QString backgroundFitMode READ backgroundFitMode WRITE setBackgroundFitMode NOTIFY backgroundChanged)
 
     // Radii & spacing scale
     Q_PROPERTY(int radiusSm READ radiusSm CONSTANT)
@@ -85,7 +102,8 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(int motionSlow READ motionSlow NOTIFY motionChanged)
 
    public:
-    explicit ThemeBridge(SettingsObject* settings = nullptr, QObject* parent = nullptr);
+    explicit ThemeBridge(SettingsObject* settings = nullptr, const QString& dataRoot = QString(), QObject* parent = nullptr);
+    ThemeBridge(SettingsObject* settings, QObject* parent);
 
     QString colorMode() const { return m_colorMode; }
     void setColorMode(const QString& mode);
@@ -99,18 +117,24 @@ class ThemeBridge : public QObject {
     QColor windowBgTranslucent() const { return m_isDark ? QColor(17, 20, 27, 212) : QColor(244, 246, 250, 214); }
     QColor sidebarBg() const { return m_isDark ? QColor("#161B24") : QColor("#EBF0F7"); }
     QColor sidebarBgTranslucent() const { return m_isDark ? QColor(22, 27, 36, 218) : QColor(235, 240, 247, 222); }
+    QColor sidebarBgOverImage() const { return m_isDark ? QColor(22, 27, 36, 234) : QColor(235, 240, 247, 238); }
     QColor surfaceBg() const { return m_isDark ? QColor("#1C222E") : QColor("#FFFFFF"); }
     QColor surfaceBgTranslucent() const { return m_isDark ? QColor(28, 34, 46, 226) : QColor(255, 255, 255, 232); }
+    QColor surfaceBgOverImage() const { return m_isDark ? QColor(28, 34, 46, 236) : QColor(255, 255, 255, 240); }
     QColor surfaceElevated() const { return m_isDark ? QColor("#242B3A") : QColor("#F8FAFD"); }
     QColor surfaceHover() const { return m_isDark ? QColor("#2C3548") : QColor("#E8EFFA"); }
     QColor surfaceSelected() const { return m_isDark ? QColor("#213454") : QColor("#D8E7FF"); }
+    QColor cardBgOverImage() const { return m_isDark ? QColor(24, 30, 42, 168) : QColor(255, 255, 255, 182); }
+    QColor cardHoverOverImage() const { return m_isDark ? QColor(38, 48, 68, 206) : QColor(240, 246, 255, 214); }
+    QColor cardSelectedOverImage() const { return m_isDark ? QColor(33, 52, 84, 218) : QColor(216, 231, 255, 224); }
     QColor borderSubtle() const { return m_isDark ? QColor("#2D3648") : QColor("#D8E1EE"); }
     QColor borderStrong() const { return m_isDark ? QColor("#45526E") : QColor("#B7C6DB"); }
     QColor focusRing() const { return m_isDark ? QColor("#89B8FF") : QColor("#1D4ED8"); }
 
     QColor accent() const { return QColor("#2563EB"); }
-    QColor accentHover() const { return m_isDark ? QColor("#3B76F6") : QColor("#1D4ED8"); }
+    QColor accentHover() const { return m_isDark ? QColor("#2F6BE8") : QColor("#1D4ED8"); }
     QColor accentText() const { return QColor("#FFFFFF"); }
+    QColor accentForeground() const { return m_isDark ? QColor("#89B8FF") : QColor("#1D4ED8"); }
     QColor textPrimary() const { return m_isDark ? QColor("#F1F5F9") : QColor("#0F172A"); }
     QColor textSecondary() const { return m_isDark ? QColor("#B8C5D9") : QColor("#334155"); }
     QColor textMuted() const { return m_isDark ? QColor("#93A3BC") : QColor("#475569"); }
@@ -127,6 +151,24 @@ class ThemeBridge : public QObject {
     QColor dangerHover() const { return QColor("#B91C1C"); }
     QColor dangerSoftBg() const { return m_isDark ? QColor("#3D1A1E") : QColor("#FEE2E2"); }
     QColor dangerText() const { return m_isDark ? QColor("#FCA5A5") : QColor("#991B1B"); }
+
+    bool hasBackgroundImage() const { return !m_backgroundAbsolutePath.isEmpty(); }
+    QUrl backgroundImageUrl() const { return hasBackgroundImage() ? QUrl::fromLocalFile(m_backgroundAbsolutePath) : QUrl(); }
+    QString backgroundImageName() const { return m_backgroundImageName; }
+    double backgroundScrimOpacity() const { return m_backgroundScrimOpacity; }
+    void setBackgroundScrimOpacity(double opacity);
+    double backgroundBlur() const { return m_backgroundBlur; }
+    void setBackgroundBlur(double blur);
+    QString backgroundFitMode() const { return m_backgroundFitMode; }
+    void setBackgroundFitMode(const QString& mode);
+
+    double sidebarBgOpacity() const { return m_sidebarBgOpacity; }
+    void setSidebarBgOpacity(double opacity);
+    double bottomBarBgOpacity() const { return m_bottomBarBgOpacity; }
+    void setBottomBarBgOpacity(double opacity);
+
+    Q_INVOKABLE bool importBackgroundImageFile(const QString& sourceFilePath);
+    Q_INVOKABLE void clearBackgroundImage();
 
     int radiusSm() const { return 6; }
     int radiusMd() const { return 10; }
@@ -153,14 +195,28 @@ class ThemeBridge : public QObject {
    signals:
     void themeChanged();
     void motionChanged();
+    void backgroundChanged();
+    void surfaceOpacityChanged();
 
    private:
     void recalculateDarkState();
+    void loadBackgroundSettings();
+    void saveBackgroundImage();
+    void removeManagedBackground(const QString& path) const;
 
     SettingsObject* m_settings = nullptr;
+    const QString m_dataRoot;
     QString m_colorMode = QStringLiteral("system");
     bool m_isDark = true;
     bool m_reducedMotion = false;
+    QString m_backgroundRelativePath;
+    QString m_backgroundAbsolutePath;
+    QString m_backgroundImageName;
+    double m_backgroundScrimOpacity = 0.35;
+    double m_backgroundBlur = 0.0;
+    QString m_backgroundFitMode = QStringLiteral("fill");
+    double m_sidebarBgOpacity = 0.92;
+    double m_bottomBarBgOpacity = 0.93;
 };
 
 }  // namespace Arin::Qml
